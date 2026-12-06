@@ -1,6 +1,6 @@
 import numpy as np
 from minipde.mesh import uniform_grid
-from minipde.models.diffusion_stationary import assemble_diffusion_1d
+from minipde.models.diffusion_stationary import assemble_diffusion_1d, harmonic_mean
 
 
 def test_linear_profile_is_exact():
@@ -16,10 +16,6 @@ def test_linear_profile_is_exact():
     # 3. assert: U ≈ 100 − 40·x en todos los nodos
     assert np.allclose(U,100 - 40 * x) 
     
-    
-from minipde.models.diffusion_stationary import harmonic_mean   # ← arriba, con los otros imports
-
-
 def test_boundary_rows():
     """Fila 0 = Dirichlet; última fila = Robin con media celda."""
     x = uniform_grid(0, 1, 5)                  # h = 0.25

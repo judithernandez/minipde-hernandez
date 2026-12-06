@@ -23,7 +23,7 @@ def u_exact(x):
 
 
 def k_func(x):
-    return np.ones_like(x)
+    return np.ones_like(x) # k=1 en todas partes
 
 
 def q_func(x):
