@@ -1,0 +1,200 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,siunitx,graphicx,booktabs,hyperref}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{parskip}   % sin sangría y con un pequeño espacio entre párrafos
+\usepackage[spanish,es-tabla]{babel}
+\sisetup{per-mode=symbol}
+
+\title{Actividad 1 · Difusión estacionaria 1D}
+\author{Judith Hernández i Ribé \\[4pt]
+  \small M1 · Métodos Numéricos en Ecuaciones Diferenciales \\
+  \small Máster en Matemática Aplicada a la Ingeniería y Computación · Universidad Europea}
+\date{Diciembre 2026}
+
+\begin{document}
+
+% ---------- Portada ----------
+\begin{titlepage}
+\maketitle
+\end{titlepage}
+% Repositorio: URL + hash corto del commit con el tag actividad1-v1.0
+
+% ---------- Índice ----------
+\tableofcontents
+\newpage
+
+
+% ---------- Resumen ----------
+
+\begin{abstract}
+% 150-200 palabras (al final)
+\end{abstract}
+
+\section{Formulación del problema y supuestos}
+
+% Dominio, Fenómeno y significado físico de u, k, q
+\subsection{Fenómeno físico y variables}
+Se considera una barra de longitud $L$ cuya temperatura no es homogénea, de modo que a lo
+largo de ella se propaga un flujo de calor. Se supone que la temperatura solo varía a lo largo
+de la barra, por lo que se describe mediante una única función $u(x)$, con $0 \le x \le L$.
+Además, el problema es estacionario: la temperatura en cada punto ya no cambia con el tiempo.
+
+
+El material de la barra se caracteriza por su conductividad térmica $k(x) > 0$: cuanto mayor es
+$k$, mejor conduce el material y menor resistencia ofrece al paso del calor. En el interior de la
+barra puede generarse calor, por ejemplo mediante una resistencia eléctrica; esta fuente se
+describe con $q(x)$, el calor generado por unidad de volumen y de tiempo.
+
+% Ecuación y significado físico de F ; Balance, ley de Fourier y ecuación de difusión
+\subsection{Modelo: ecuación de difusión}
+
+El modelo se obtiene combinando dos leyes. La primera es un balance de energía: en un tramo
+infinitesimal de barra, y al tratarse de un régimen estacionario, el calor que sale menos el que
+entra debe ser igual al calor generado en su interior. Si $F(x)$ denota el flujo de calor que
+atraviesa la sección situada en $x$, el balance se escribe como
+
+% EQ (1)
+\begin{equation}
+  \frac{dF}{dx} = q(x). \label{eq:balance}
+\end{equation}
+
+El balance introduce una nueva incógnita, el flujo $F$, por lo que se necesita una segunda
+relación. Esta es la ley de Fourier: el calor se desplaza de las zonas de mayor temperatura a las
+de menor temperatura, con un flujo proporcional a la conductividad del material y a la pendiente
+del perfil de temperatura,
+
+% EQ (2)
+\begin{equation}
+  F(x) = -k(x)\,\frac{du}{dx}, \label{eq:fourier}
+\end{equation}
+
+donde el signo negativo indica que el flujo se dirige hacia donde $u$ disminuye. Un material
+aislante ($k$ pequeño) deja pasar poco flujo, mientras que uno conductor permite un flujo mayor
+para la misma pendiente. Sustituyendo \eqref{eq:fourier} en \eqref{eq:balance} se obtiene la
+ecuación de difusión estacionaria:
+
+% EQ (3)
+\begin{equation}
+  -\frac{d}{dx}\left[ k(x)\,\frac{du}{dx} \right] = q(x), \qquad 0 < x < L. \label{eq:edp}
+\end{equation}
+
+% Condiciones de contorno y significado físico de u0, h_c, u_inf; Dirichlet, Robin y Neumann
+\subsection{Condiciones de contorno}
+En el extremo izquierdo ($x = 0$) la temperatura está fijada a un valor conocido $u_0$, como
+ocurriría si la barra estuviera en contacto con un baño de hielo a \SI{0}{\celsius}. Este tipo de
+condición, que impone directamente el valor de la incógnita, se denomina condición de Dirichlet.
+
+En el extremo derecho ($x = L$) la barra intercambia calor por convección con el aire que la
+rodea, que se encuentra a temperatura $u_\infty$. Según la ley de enfriamiento de Newton, el calor
+cedido al aire es proporcional a la diferencia de temperatura entre la superficie y el aire, con
+un coeficiente de convección $h_c$. Igualando este flujo al que llega por conducción a través de la
+barra, se obtiene una condición de tipo Robin, que relaciona en el extremo el valor de $u$ con su derivada:
+
+% EQ (4)
+\begin{equation}
+  u(0) = u_0, \qquad -k(L)\,\frac{du}{dx}(L) = h_c\,\big[ u(L) - u_\infty \big]. \label{eq:cc}
+\end{equation}
+
+Si $h_c = 0$, el extremo queda aislado y la condición se reduce a una de tipo Neumann.
+
+% Unidades y coherencia dimensional
+
+\subsection{Unidades y coherencia dimensional}
+
+La Tabla~\ref{tab:unidades} recoge las variables y parámetros del modelo, junto con su
+significado y sus unidades en el Sistema Internacional.
+
+\begin{table}[h]
+\centering
+\caption{Variables y parámetros del modelo}
+\label{tab:unidades}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Símbolo & Significado & Unidades (SI) \\
+\midrule
+$x$        & Posición                              & \si{\metre} \\
+$L$        & Longitud de la barra                  & \si{\metre} \\
+$u(x)$     & Temperatura                           & \si{\kelvin} \\
+$k(x)$     & Conductividad térmica                 & \si{\watt\per\metre\per\kelvin} \\
+$q(x)$     & Fuente de calor por unidad de volumen & \si{\watt\per\metre\cubed} \\
+$F(x)$     & Flujo de calor por unidad de área     & \si{\watt\per\metre\squared} \\
+$u_0$      & Temperatura impuesta en $x = 0$       & \si{\kelvin} \\
+$h_c$      & Coeficiente de convección             & \si{\watt\per\metre\squared\per\kelvin} \\
+$u_\infty$ & Temperatura del aire (ambiente)       & \si{\kelvin} \\
+$h$        & Paso de malla                         & \si{\metre} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para comprobar la coherencia dimensional del modelo se verifica que los dos miembros de la
+ecuación de difusión~\eqref{eq:edp} y de la condición de Robin~\eqref{eq:cc} tienen las mismas
+unidades. Denotando por $[\,\cdot\,]$ las unidades de una magnitud, el miembro izquierdo
+de~\eqref{eq:edp} tiene las mismas unidades que la fuente $q$:
+\begin{equation*}
+  \left[ \frac{d}{dx}\left( k\,\frac{du}{dx} \right) \right]
+  = \frac{1}{\si{\metre}} \cdot \si{\watt\per\metre\per\kelvin} \cdot \frac{\si{\kelvin}}{\si{\metre}}
+  = \si{\watt\per\metre\cubed} = [\,q\,].
+\end{equation*}
+En la condición de Robin~\eqref{eq:cc}, ambos miembros se expresan en unidades de flujo:
+\begin{equation*}
+  \left[ k\,\frac{du}{dx} \right]
+  = \si{\watt\per\metre\per\kelvin} \cdot \frac{\si{\kelvin}}{\si{\metre}}
+  = \si{\watt\per\metre\squared}
+  = \si{\watt\per\metre\squared\per\kelvin} \cdot \si{\kelvin}
+  = \big[\, h_c\,(u - u_\infty) \,\big],
+\end{equation*}
+lo que es coherente con su significado físico: el flujo que llega al extremo por conducción es
+igual al que el aire evacua por convección.
+
+% Supuestos y limitaciones
+\subsection{Supuestos y limitaciones}
+\begin{itemize}
+  \item \textbf{Régimen estacionario:} la temperatura no varía con el tiempo; se supone que el
+  sistema ha alcanzado el equilibrio. El modelo no describe, por tanto, los transitorios de
+  arranque o apagado, en los que la temperatura todavía está cambiando.
+
+  \item \textbf{Modelo unidimensional:} todas las magnitudes dependen únicamente de la posición
+  $x$ a lo largo de la barra, de modo que la temperatura es uniforme en cada sección y los
+  laterales se consideran aislados. Si la barra fuera ancha o perdiera calor por los laterales,
+  la temperatura variaría también en la sección transversal y el modelo dejaría de ser válido.
+
+  \item \textbf{Conductividad independiente de la temperatura:} $k$ puede variar con la posición,
+  pero no con la temperatura, lo que hace el problema lineal. En materiales reales sometidos a
+  grandes variaciones de temperatura, la conductividad cambia y esta hipótesis pierde precisión.
+
+  \item \textbf{Fuente de calor conocida e independiente de la temperatura:} la fuente $q(x)$ es
+  un dato del problema. Si dependiera de la temperatura, como ocurre en un conductor eléctrico
+  cuya resistencia varía con $T$, el problema pasaría a ser no lineal.
+
+  \item \textbf{Coeficiente de convección constante:} se supone un valor fijo de $h_c$, aunque en
+  la realidad depende del movimiento del aire: es pequeño con aire en calma y aumenta con el
+  viento o con ventilación forzada.
+
+  \item \textbf{Radiación despreciable:} en el extremo $x = L$ solo se considera el intercambio de
+  calor por convección. A temperaturas elevadas la radiación, que crece con $T^4$, deja de ser
+  despreciable. En el vacío, como en aplicaciones espaciales, no hay convección y la radiación es
+  el único mecanismo de evacuación de calor, por lo que la condición de Robin con aire no sería
+  aplicable.
+
+  \item \textbf{Contacto térmico perfecto entre materiales:} cuando la barra está formada por
+  materiales distintos, se supone que en la unión no existe resistencia térmica de contacto y
+  que la temperatura y el flujo son continuos. En una unión real esta resistencia produce un
+  pequeño salto de temperatura que el modelo no recoge.
+\end{itemize}
+
+\section{Discretización y condiciones de contorno}
+% Malla y numeración de nodos
+% Nodo interior: balance de flujos en la celda
+% k en las interfaces (media armónica) y justificación
+% Frontera x=0 (Dirichlet) y x=L (Robin, media celda)
+% Error de truncamiento y orden esperado
+% Estructura tridiagonal de A U = b
+
+\section{Implementación y método de resolución}
+\section{Verificación y diseño de los experimentos}
+\section{Resultados y discusión}
+\section{Conclusiones, limitaciones y mejoras}
+\section{Declaración de uso de IA}
+\section*{Referencias}
+\end{document}
