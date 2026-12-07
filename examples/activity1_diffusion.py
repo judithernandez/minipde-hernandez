@@ -14,20 +14,20 @@ from minipde.verification import max_error, observed_order
 # --- Caso manufacturado (deducido a mano) ---
 L = 1.0
 H_C = 1.0
-U0 = 0.0        #  u(0) (sin(0) = 0)
-U_INF = -np.pi     # despejado de la condición de Robin
+U0 = 0.0  #  u(0) (sin(0) = 0)
+U_INF = -np.pi  # despejado de la condición de Robin
 
 
 def u_exact(x):
-    return np.sin(np.pi*x)  # la u que elegimos
+    return np.sin(np.pi * x)  # la u que elegimos
 
 
 def k_func(x):
-    return np.ones_like(x) # k=1 en todas partes
+    return np.ones_like(x)  # k=1 en todas partes
 
 
 def q_func(x):
-    return np.pi**2*np.sin(np.pi*x)  # q = −(k·u′)′
+    return np.pi**2 * np.sin(np.pi * x)  # q = −(k·u′)′
 
 
 # --- Estudio de convergencia ---
@@ -35,13 +35,13 @@ sizes = (21, 41, 81, 161)
 hs, errors = [], []
 for N in sizes:
     # malla → k y q en los nodos → ensamblar → resolver
-    x=uniform_grid(0,L,N)
+    x = uniform_grid(0, L, N)
     k_N = k_func(x)
     q_N = q_func(x)
-    A,b = assemble_diffusion_1d(x, k_N, q_N, U0, H_C, U_INF)
+    A, b = assemble_diffusion_1d(x, k_N, q_N, U0, H_C, U_INF)
     U = np.linalg.solve(A, b)
     # guardar h en hs y el error L∞ en errors (con max_error)
-    h = x[1]-x[0]
+    h = x[1] - x[0]
     hs.append(h)
     errors.append(max_error(U, u_exact(x)))
 
