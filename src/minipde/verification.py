@@ -6,6 +6,11 @@ def max_error(numerical, exact):
     if a.shape != b.shape: raise ValueError("arrays must have the same shape")
     return float(np.max(np.abs(a-b)))
 
+def l2_error(numerical, exact, h):
+    a, b = np.asarray(numerical, float), np.asarray(exact, float)
+    if a.shape != b.shape: raise ValueError("arrays must have the same shape")
+    return float(np.sqrt(h * np.sum((a - b)**2)))
+
 def relative_residual(A,x,b):
     r=np.asarray(b)-A@np.asarray(x)
     den=np.linalg.norm(b)
