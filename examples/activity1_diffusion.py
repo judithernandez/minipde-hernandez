@@ -14,7 +14,11 @@ from matplotlib import pyplot as plt
 
 from minipde.linear_solvers import solve_linear_system
 from minipde.mesh import uniform_grid
-from minipde.models.diffusion_stationary import assemble_diffusion_1d, global_balance_defect
+from minipde.models.diffusion_stationary import (
+    assemble_diffusion_1d,
+    boundary_fluxes,
+    global_balance_defect,
+)
 from minipde.verification import l2_error, max_error, observed_order, relative_residual
 
 ROOT = Path(__file__).resolve().parent.parent  # raíz del repo (minipde-starter/)
@@ -43,7 +47,7 @@ def q_func(x):
 # --- Caso físico: suelo de un hábitat lunar ---
 # constantes con unidade (grosores, k de cada capa,
 #       potencia del cable por m² de suelo, u0, h_c y u_inf de la cabina)
-# --- Caso físico: suelo de un hábitat lunar ---
+
 FLOOR_T_REG = 1.0  # grosor del regolito bajo el suelo [m]
 FLOOR_T_AL = 0.005  # grosor del suelo de aluminio [m]
 FLOOR_L = FLOOR_T_REG + FLOOR_T_AL  # longitud del dominio [m]
@@ -58,6 +62,9 @@ FLOOR_U0 = 250.0  # regolito a ~1 m de profundidad (Dirichlet) [K]
 FLOOR_H_C = 4.0  # convección natural del aire de la cabina [W/(m²·K)]
 FLOOR_U_INF = 293.0  # aire de la cabina, 20 °C [K]
 
+FLOOR_H = 0.001  # paso de malla deseado [m]
+FLOOR_N = round(FLOOR_L / FLOOR_H) + 1  # nodos de la malla (1006)
+
 
 def k_floor(x):
     """Conductividad por tramos: regolito y suelo de aluminio [W/(m·K)]."""
@@ -65,8 +72,18 @@ def k_floor(x):
 
 
 def q_floor(x):
-    """Fuente por tramos: pérdidas del cable repartidas en el aluminio [W/m³]."""
-    return np.where(x < FLOOR_T_REG, 0.0, FLOOR_Q_VOL)
+    """Fuente por tramos: pérdidas del cable repartidas en el aluminio [W/m³].
+
+    El nodo que cae en la interfaz regolito-aluminio toma la media de los dos
+    lados (Q/2), para que su celda aporte media celda de fuente. Se compara con
+    un margen de h/2 para no depender del redondeo de la posición del nodo.
+    """
+    h = x[1] - x[0]
+    return np.where(
+        x < FLOOR_T_REG - h / 2,
+        0.0,  # regolito
+        np.where(x > FLOOR_T_REG + h / 2, FLOOR_Q_VOL, FLOOR_Q_VOL / 2),  # aluminio / interfaz
+    )
 
 
 # --- Resolución ---
@@ -139,7 +156,21 @@ def print_convergence_table(results):
 # --- Caso físico ---
 def physical_case(n):
     """Resuelve el suelo del hábitat en una malla de n nodos."""
-    # TODO
+    x = uniform_grid(0, FLOOR_L, n)
+    k = k_floor(x)
+    q = q_floor(x)
+    U, A, b = solve_case(x, k, q, FLOOR_U0, FLOOR_H_C, FLOOR_U_INF)
+    residual = relative_residual(A, U, b)
+    defect = global_balance_defect(x, k, q, U, FLOOR_H_C, FLOOR_U_INF)
+    F_boundaries = boundary_fluxes(x, k, q, U, FLOOR_H_C, FLOOR_U_INF)
+    return {
+        "x": x,
+        "U": U,
+        "residual": residual,
+        "defect": defect,
+        "F_L": F_boundaries[0],
+        "F0": F_boundaries[1],
+    }
 
 
 # --- Visualización ---
@@ -189,7 +220,16 @@ def main():
     plot_manufactured_solution(results)
 
     # 2. caso físico: resolver, residuo, balance, reparto de calor y figura
-    # TODO
+    floor = physical_case(FLOOR_N)
+    print("\nCaso físico: suelo de un hábitat lunar")
+    print(f"  nodos: {FLOOR_N}, h = {FLOOR_H * 1000:.1f} mm")
+    print(f"  residuo relativo:      {floor['residual']:.3e}")
+    print(f"  defecto de balance:    {floor['defect']:.3e} W/m²")
+    print(f"  F_L (hacia la cabina): {floor['F_L']:.4f} W/m²")
+    print(f"  F0  (en x = 0):        {floor['F0']:.4f} W/m²")
+    print(
+        f"  F_L - F0:              {floor['F_L'] - floor['F0']:.4f} W/m²  (calor del cable: {FLOOR_Q_AREA} W/m²)"
+    )
 
 
 if __name__ == "__main__":
