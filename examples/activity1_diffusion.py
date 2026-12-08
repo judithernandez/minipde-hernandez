@@ -1,6 +1,8 @@
-"""Actividad 1 · Estudio de convergencia con solución manufacturada.
+"""Actividad 1 · Difusión estacionaria 1D: verificación y caso físico.
 
-u = sin(πx)
+1. Caso manufacturado u = sin(πx): estudio de convergencia en seis mallas.
+2. Caso físico: suelo de un hábitat lunar (regolito + suelo de aluminio
+   con un cable de potencia embebido).
 
 Ejecutar desde la raíz del repo:  python examples/activity1_diffusion.py
 """
@@ -10,20 +12,20 @@ from pathlib import Path
 import numpy as np
 from matplotlib import pyplot as plt
 
-from minipde.linear_solvers import thomas
+from minipde.linear_solvers import solve_linear_system
 from minipde.mesh import uniform_grid
-from minipde.models.diffusion_stationary import (
-    assemble_diffusion_1d,
-    global_balance_defect,
-    harmonic_mean,
-)
+from minipde.models.diffusion_stationary import assemble_diffusion_1d, global_balance_defect
 from minipde.verification import l2_error, max_error, observed_order, relative_residual
+
+ROOT = Path(__file__).resolve().parent.parent  # raíz del repo (minipde-starter/)
+FIG_DIR = ROOT / "figures"  # minipde-starter/figures/
 
 # --- Caso manufacturado (deducido a mano) ---
 L = 1.0
 H_C = 1.0
-U0 = 0.0  #  u(0) (sin(0) = 0)
+U0 = 0.0  # u(0) = sin(0) = 0
 U_INF = -np.pi  # despejado de la condición de Robin
+SIZES = (21, 41, 81, 161, 321, 641)
 
 
 def u_exact(x):
@@ -31,78 +33,148 @@ def u_exact(x):
 
 
 def k_func(x):
-    return np.ones_like(x)  # k=1 en todas partes
+    return np.ones_like(x)  # k = 1 en todas partes
 
 
 def q_func(x):
     return np.pi**2 * np.sin(np.pi * x)  # q = −(k·u′)′
 
 
-# --- Estudio de convergencia ---
-sizes = (21, 41, 81, 161, 321, 641)
-hs, max_errors, l2_errors, residuals, defects, thomas_diffs = [], [], [], [], [], []
-mallas, temps = [], []
-for N in sizes:
-    # malla → k y q en los nodos → ensamblar → resolver
-    x = uniform_grid(0, L, N)
-    mallas.append(x)
-    K = k_func(x)
-    Q = q_func(x)
-    A, b = assemble_diffusion_1d(x, K, Q, U0, H_C, U_INF)
-    U = np.linalg.solve(A, b)
-    temps.append(U)
-    U_thomas = thomas(np.diag(A, -1), np.diag(A, 0), np.diag(A, 1), b)
-    # guardar h en hs
-    h = x[1] - x[0]
-    hs.append(h)
-    # errors  L∞ y L2
-    max_errors.append(max_error(U, u_exact(x)))
-    l2_errors.append(l2_error(U, u_exact(x), h))
-    # residuo |b-AU|/|b|
-    residuals.append(relative_residual(A, U, b))
-    # defecto balance
-    defects.append(global_balance_defect(x, K, Q, U, H_C, U_INF))
-    # diferencia con thomas
-    thomas_diffs.append(max_error(U, U_thomas))
-
-p_max = observed_order(hs, max_errors)
-p_l2 = observed_order(hs, l2_errors)
-print("N, h, E_inf, E_L2, p_max, p_l2, residual, balance defect, thomas difference")
-for i, N in enumerate(sizes):
-    print(
-        N,
-        hs[i],
-        max_errors[i],
-        l2_errors[i],
-        "-" if i == 0 else p_max[i - 1],
-        "-" if i == 0 else p_l2[i - 1],
-        residuals[i],
-        defects[i],
-        thomas_diffs[i],
-    )
+# --- Caso físico: suelo de un hábitat lunar ---
+# TODO: constantes con unidades en comentario (grosores, k de cada capa,
+#       potencia del cable por m² de suelo, u0, h_c y u_inf de la cabina)
 
 
-ROOT = Path(__file__).resolve().parent.parent  # raíz del repo (minipde-starter/)
-FIG_DIR = ROOT / "figures"  # minipde-starter/figures/
-FIG_DIR.mkdir(exist_ok=True)  # la crea si no existe
+def k_floor(x):
+    """Conductividad por tramos: regolito y suelo de aluminio [W/(m·K)]."""
+    # TODO
 
-plt.figure()
-plt.loglog(hs, max_errors, "o-", label=r"$E_\infty$")
-plt.loglog(hs, l2_errors, "s-", label=r"$E_{L^2}$")
-plt.loglog(hs, np.asarray(hs) ** 2, "--", label=r"$h^2$ (referencia)")  # C = 1
-plt.xlabel(r"$h$ (m)")
-plt.ylabel(r"error $\|U - u\|$ (K)")
-plt.legend()
-plt.savefig(FIG_DIR / "convergencia_loglog.pdf")
-plt.close()
 
-plt.figure()
-malla_fina = uniform_grid(0, L, 500)
-plt.plot(malla_fina, u_exact(malla_fina), label=r"$u(x)$ exacta")
-plt.plot(mallas[0], temps[0], "o", label=r"$U_i$ numérica ($N = 21$)")
-plt.vlines(mallas[0], 0, temps[0], linestyles="dashed", colors="C1", linewidth=0.8)
-plt.xlabel(r"$x$ (m)")
-plt.ylabel(r"$u$ (K)")
-plt.legend()
-plt.savefig(FIG_DIR / "solucion_manufacturada.pdf")
-plt.close()
+def q_floor(x):
+    """Fuente por tramos: pérdidas del cable repartidas en el aluminio [W/m³]."""
+    # TODO
+
+
+# --- Resolución ---
+def solve_case(x, k, q, u0, h_c, u_inf, method="dense_direct"):
+    """Ensambla y resuelve A·U = b; devuelve U, A y b."""
+    A, b = assemble_diffusion_1d(x, k, q, u0, h_c, u_inf)
+    U = solve_linear_system(A, b, method=method).x
+    return U, A, b
+
+
+# --- Estudio de convergencia (caso manufacturado) ---
+def convergence_study(sizes):
+    """Resuelve el caso manufacturado en cada malla y devuelve los resultados."""
+    hs, max_errors, l2_errors, residuals, defects, thomas_diffs = [], [], [], [], [], []
+    mallas, temps = [], []
+    for N in sizes:
+        # malla → k y q en los nodos → ensamblar → resolver
+        x = uniform_grid(0, L, N)
+        K = k_func(x)
+        Q = q_func(x)
+        U, A, b = solve_case(x, K, Q, U0, H_C, U_INF)
+        U_thomas, _, _ = solve_case(x, K, Q, U0, H_C, U_INF, method="thomas")
+        mallas.append(x)
+        temps.append(U)
+        # guardar h en hs
+        h = x[1] - x[0]
+        hs.append(h)
+        # errores L∞ y L2
+        max_errors.append(max_error(U, u_exact(x)))
+        l2_errors.append(l2_error(U, u_exact(x), h))
+        # residuo ‖b − AU‖/‖b‖
+        residuals.append(relative_residual(A, U, b))
+        # defecto del balance
+        defects.append(global_balance_defect(x, K, Q, U, H_C, U_INF))
+        # diferencia con thomas
+        thomas_diffs.append(max_error(U, U_thomas))
+
+    return {
+        "sizes": sizes,
+        "hs": hs,
+        "max_errors": max_errors,
+        "l2_errors": l2_errors,
+        "p_max": observed_order(hs, max_errors),
+        "p_l2": observed_order(hs, l2_errors),
+        "residuals": residuals,
+        "defects": defects,
+        "thomas_diffs": thomas_diffs,
+        "mallas": mallas,
+        "temps": temps,
+    }
+
+
+def print_convergence_table(results):
+    """Imprime la tabla N, h, errores, órdenes, residuo, balance y Thomas."""
+    print("N, h, E_inf, E_L2, p_max, p_l2, residual, balance defect, thomas difference")
+    for i, N in enumerate(results["sizes"]):
+        print(
+            N,
+            results["hs"][i],
+            results["max_errors"][i],
+            results["l2_errors"][i],
+            "-" if i == 0 else results["p_max"][i - 1],
+            "-" if i == 0 else results["p_l2"][i - 1],
+            results["residuals"][i],
+            results["defects"][i],
+            results["thomas_diffs"][i],
+        )
+
+
+# --- Caso físico ---
+def physical_case(n):
+    """Resuelve el suelo del hábitat en una malla de n nodos."""
+    # TODO
+
+
+# --- Visualización ---
+def plot_convergence(results):
+    """Figura log-log de E∞ y E_L2 frente a h con la referencia h²."""
+    hs = np.asarray(results["hs"])
+    plt.figure()
+    plt.loglog(hs, results["max_errors"], "o-", label=r"$E_\infty$")
+    plt.loglog(hs, results["l2_errors"], "s-", label=r"$E_{L^2}$")
+    plt.loglog(hs, hs**2, "--", label=r"$h^2$ (referencia)")  # C = 1
+    plt.xlabel(r"$h$ (m)")
+    plt.ylabel(r"error $\|U - u\|$ (K)")
+    plt.legend()
+    plt.savefig(FIG_DIR / "convergencia_loglog.pdf")
+    plt.close()
+
+
+def plot_manufactured_solution(results):
+    """Figura U numérica frente a u exacta en la malla más gruesa."""
+    x, U = results["mallas"][0], results["temps"][0]
+    malla_fina = uniform_grid(0, L, 500)
+    plt.figure()
+    plt.plot(malla_fina, u_exact(malla_fina), label=r"$u(x)$ exacta")
+    plt.plot(x, U, "o", label=rf"$U_i$ numérica ($N = {x.size}$)")
+    plt.vlines(x, 0, U, linestyles="dashed", colors="C1", linewidth=0.8)
+    plt.xlabel(r"$x$ (m)")
+    plt.ylabel(r"$u$ (K)")
+    plt.legend()
+    plt.savefig(FIG_DIR / "solucion_manufacturada.pdf")
+    plt.close()
+
+
+def plot_physical_case(x, U):
+    """Figura del perfil de temperatura en el suelo del hábitat."""
+    # TODO
+
+
+def main():
+    FIG_DIR.mkdir(exist_ok=True)
+
+    # 1. caso manufacturado: estudio, tabla y figuras
+    results = convergence_study(SIZES)
+    print_convergence_table(results)
+    plot_convergence(results)
+    plot_manufactured_solution(results)
+
+    # 2. caso físico: resolver, residuo, balance, reparto de calor y figura
+    # TODO
+
+
+if __name__ == "__main__":
+    main()
