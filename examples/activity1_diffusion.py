@@ -41,18 +41,32 @@ def q_func(x):
 
 
 # --- Caso físico: suelo de un hábitat lunar ---
-# TODO: constantes con unidades en comentario (grosores, k de cada capa,
+# constantes con unidade (grosores, k de cada capa,
 #       potencia del cable por m² de suelo, u0, h_c y u_inf de la cabina)
+# --- Caso físico: suelo de un hábitat lunar ---
+FLOOR_T_REG = 1.0  # grosor del regolito bajo el suelo [m]
+FLOOR_T_AL = 0.005  # grosor del suelo de aluminio [m]
+FLOOR_L = FLOOR_T_REG + FLOOR_T_AL  # longitud del dominio [m]
+
+FLOOR_K_REG = 0.01  # conductividad del regolito [W/(m·K)]
+FLOOR_K_AL = 120.0  # conductividad del aluminio 2219 [W/(m·K)]
+
+FLOOR_Q_AREA = 5.0  # pérdidas del cable por m² de suelo [W/m²]
+FLOOR_Q_VOL = FLOOR_Q_AREA / FLOOR_T_AL  # pérdidas del cable repartidas en el aluminio [W/m³]
+
+FLOOR_U0 = 250.0  # regolito a ~1 m de profundidad (Dirichlet) [K]
+FLOOR_H_C = 4.0  # convección natural del aire de la cabina [W/(m²·K)]
+FLOOR_U_INF = 293.0  # aire de la cabina, 20 °C [K]
 
 
 def k_floor(x):
     """Conductividad por tramos: regolito y suelo de aluminio [W/(m·K)]."""
-    # TODO
+    return np.where(x < FLOOR_T_REG, FLOOR_K_REG, FLOOR_K_AL)
 
 
 def q_floor(x):
     """Fuente por tramos: pérdidas del cable repartidas en el aluminio [W/m³]."""
-    # TODO
+    return np.where(x < FLOOR_T_REG, 0.0, FLOOR_Q_VOL)
 
 
 # --- Resolución ---
@@ -136,6 +150,8 @@ def plot_convergence(results):
     plt.loglog(hs, results["max_errors"], "o-", label=r"$E_\infty$")
     plt.loglog(hs, results["l2_errors"], "s-", label=r"$E_{L^2}$")
     plt.loglog(hs, hs**2, "--", label=r"$h^2$ (referencia)")  # C = 1
+    plt.xticks(hs, [f"{h:.2g}" for h in hs])  # marcas en las h del estudio
+    plt.minorticks_off()  # sin marcas secundarias (evita el solapamiento)
     plt.xlabel(r"$h$ (m)")
     plt.ylabel(r"error $\|U - u\|$ (K)")
     plt.legend()
