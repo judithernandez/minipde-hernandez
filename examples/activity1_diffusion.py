@@ -5,7 +5,10 @@ u = sin(πx)
 Ejecutar desde la raíz del repo:  python examples/activity1_diffusion.py
 """
 
+from pathlib import Path
+
 import numpy as np
+from matplotlib import pyplot as plt
 
 from minipde.linear_solvers import thomas
 from minipde.mesh import uniform_grid
@@ -34,13 +37,16 @@ def q_func(x):
 # --- Estudio de convergencia ---
 sizes = (21, 41, 81, 161)
 hs, max_errors, l2_errors, residuals, defects, thomas_diffs = [], [], [], [], [], []
+mallas, temps = [], []
 for N in sizes:
     # malla → k y q en los nodos → ensamblar → resolver
     x = uniform_grid(0, L, N)
+    mallas.append(x)
     K = k_func(x)
     Q = q_func(x)
     A, b = assemble_diffusion_1d(x, K, Q, U0, H_C, U_INF)
     U = np.linalg.solve(A, b)
+    temps.append(U)
     U_thomas = thomas(np.diag(A, -1), np.diag(A, 0), np.diag(A, 1), b)
     # guardar h en hs,  el error L∞ y L2 y el residuo (|b-AU|/|b|) (con max_error, l2_error, relative_residuals)
     h = x[1] - x[0]
@@ -72,3 +78,31 @@ for i, N in enumerate(sizes):
         defects[i],
         thomas_diffs[i],
     )
+
+
+ROOT = Path(__file__).resolve().parent.parent  # raíz del repo (minipde-starter/)
+FIG_DIR = ROOT / "figures"  # minipde-starter/figures/
+
+
+plt.figure()
+plt.loglog(hs, max_errors, "o-", label=r"$E_\infty$")
+plt.loglog(hs, l2_errors, "s-", label=r"$E_{L^2}$")
+plt.loglog(hs, np.asarray(hs) ** 2, "--", label=r"$h^2$ (referencia)")  # C = 1
+plt.xlabel(r"$h$ (m)")
+plt.ylabel(r"error $\|U - u\|$ (K)")
+plt.legend()
+FIG_DIR.mkdir(exist_ok=True)
+plt.savefig(FIG_DIR / "convergencia_loglog.pdf")
+plt.close()
+
+plt.figure()
+malla_fina = uniform_grid(0, L, 500)
+plt.plot(malla_fina, u_exact(malla_fina), label=r"$u(x)$ exacta")
+plt.plot(mallas[0], temps[0], "o", label=r"$U_i$ numérica ($N = 21$)")
+plt.vlines(mallas[0], 0, temps[0], linestyles="dashed", colors="C1", linewidth=0.8)
+plt.xlabel(r"$x$ (m)")
+plt.ylabel(r"$u$ (K)")
+plt.legend()
+FIG_DIR.mkdir(exist_ok=True)  # la crea si no existe
+plt.savefig(FIG_DIR / "solucion_manufacturada.pdf")
+plt.close()
