@@ -12,7 +12,11 @@ from matplotlib import pyplot as plt
 
 from minipde.linear_solvers import thomas
 from minipde.mesh import uniform_grid
-from minipde.models.diffusion_stationary import assemble_diffusion_1d, harmonic_mean
+from minipde.models.diffusion_stationary import (
+    assemble_diffusion_1d,
+    global_balance_defect,
+    harmonic_mean,
+)
 from minipde.verification import l2_error, max_error, observed_order, relative_residual
 
 # --- Caso manufacturado (deducido a mano) ---
@@ -48,18 +52,16 @@ for N in sizes:
     U = np.linalg.solve(A, b)
     temps.append(U)
     U_thomas = thomas(np.diag(A, -1), np.diag(A, 0), np.diag(A, 1), b)
-    # guardar h en hs,  el error L∞ y L2 y el residuo (|b-AU|/|b|) (con max_error, l2_error, relative_residuals)
+    # guardar h en hs
     h = x[1] - x[0]
     hs.append(h)
+    # errors  L∞ y L2
     max_errors.append(max_error(U, u_exact(x)))
     l2_errors.append(l2_error(U, u_exact(x), h))
+    # residuo |b-AU|/|b|
     residuals.append(relative_residual(A, U, b))
     # defecto balance
-    F_L = H_C * (U[-1] - U_INF)
-    K_half = harmonic_mean(K[1], K[0])
-    F0 = -K_half * (U[1] - U[0]) / h - Q[0] * h / 2
-    Q_generated = h * Q.sum() - h / 2 * Q[0] - h / 2 * Q[N - 1]
-    defects.append(abs(F_L - F0 - Q_generated))
+    defects.append(global_balance_defect(x, K, Q, U, H_C, U_INF))
     # diferencia con thomas
     thomas_diffs.append(max_error(U, U_thomas))
 
@@ -82,7 +84,7 @@ for i, N in enumerate(sizes):
 
 ROOT = Path(__file__).resolve().parent.parent  # raíz del repo (minipde-starter/)
 FIG_DIR = ROOT / "figures"  # minipde-starter/figures/
-
+FIG_DIR.mkdir(exist_ok=True)  # la crea si no existe
 
 plt.figure()
 plt.loglog(hs, max_errors, "o-", label=r"$E_\infty$")
@@ -91,7 +93,6 @@ plt.loglog(hs, np.asarray(hs) ** 2, "--", label=r"$h^2$ (referencia)")  # C = 1
 plt.xlabel(r"$h$ (m)")
 plt.ylabel(r"error $\|U - u\|$ (K)")
 plt.legend()
-FIG_DIR.mkdir(exist_ok=True)
 plt.savefig(FIG_DIR / "convergencia_loglog.pdf")
 plt.close()
 
@@ -103,6 +104,5 @@ plt.vlines(mallas[0], 0, temps[0], linestyles="dashed", colors="C1", linewidth=0
 plt.xlabel(r"$x$ (m)")
 plt.ylabel(r"$u$ (K)")
 plt.legend()
-FIG_DIR.mkdir(exist_ok=True)  # la crea si no existe
 plt.savefig(FIG_DIR / "solucion_manufacturada.pdf")
 plt.close()

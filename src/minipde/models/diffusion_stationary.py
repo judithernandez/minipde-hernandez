@@ -106,3 +106,36 @@ def assemble_diffusion_1d(x, k, q, u0, h_c, u_inf):
     b[-1] = q[-1] * h**2 / 2 + h_c * h * u_inf
 
     return A, b
+
+
+def global_balance_defect(
+    x: ArrayLike, k: ArrayLike, q: ArrayLike, u: ArrayLike, h_c: float, u_inf: float
+):
+    """Calcula el defecto de balance global: |F_L - F_0 - Q_generated|.
+
+    Args:
+        x (array_like): nodos de la malla uniforme.
+        k (array_like): conductividad térmica en cada nodo.
+        q (array_like): fuente de calor en cada nodo.
+        u (array_like): solución numérica en cada nodo.
+        h_c (float): coeficiente de convección en x = L.
+        u_inf (float): temperatura del aire en x = L.
+
+    Returns:
+        float: defecto de balance global. Un valor ≈ 0, del orden del
+            redondeo, indica que el esquema conserva la energía.
+    """
+    # validar malla y sacar h
+    x, h = check_uniform_grid_1d(x, min_nodes=3)
+
+    # n, u ;  k ,q con validación
+    n = x.size
+    u = np.asarray(u, float)
+    k, q = _check_k_and_q(n, k, q)
+
+    # calculo defecto balance
+    F_L = h_c * (u[-1] - u_inf)
+    k_half = harmonic_mean(k[1], k[0])
+    F0 = -k_half * (u[1] - u[0]) / h - q[0] * h / 2
+    Q_generated = h * q.sum() - h / 2 * q[0] - h / 2 * q[-1]
+    return abs(F_L - F0 - Q_generated)
