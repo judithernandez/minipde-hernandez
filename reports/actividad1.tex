@@ -1,0 +1,584 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,siunitx,graphicx,booktabs,hyperref,array}
+\usepackage[margin=2cm]{geometry}
+\usepackage{parskip}   % sin sangría y con un pequeño espacio entre párrafos
+\usepackage{enumitem}\setlist{nosep,topsep=2pt}   % listas compactas
+\usepackage[spanish,es-tabla]{babel}
+\sisetup{per-mode=symbol}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.85}\setcounter{topnumber}{3}\setcounter{totalnumber}{4}
+
+\title{Actividad 1 · Difusión estacionaria 1D}
+\author{Judith Hernández i Ribé \\[4pt]
+  \small M1 · Métodos Numéricos en Ecuaciones Diferenciales \\
+  \small Máster en Matemática Aplicada a la Ingeniería y Computación · Universidad Europea}
+\date{Diciembre 2026}
+
+\begin{document}
+
+% ---------- Portada ----------
+\begin{titlepage}
+\maketitle
+\begin{abstract}
+Se formula, discretiza, resuelve y verifica un problema unidimensional de difusión estacionaria
+con conductividad variable, $-(k\,u')' = q$, con una condición de Dirichlet en un extremo y una
+condición de Robin (convección) en el otro. La ecuación se discretiza en forma conservativa
+mediante un balance de flujos en celdas de control, con la conductividad en las interfaces
+calculada como media armónica, lo que da un sistema lineal tridiagonal que se resuelve con NumPy y
+con el algoritmo de Thomas. La implementación forma parte del paquete MiniPDE, valida sus entradas
+y está cubierta por tests automatizados. Con una solución manufacturada, $u = \sin(\pi x)$, y seis
+mallas se obtiene el orden 2 esperado en las normas $L^\infty$ y $L^2$, con un residuo algebraico y
+un defecto del balance global del orden del redondeo de la máquina. Finalmente, el modelo se aplica
+al suelo de un hábitat lunar cubierto de regolito, con un cable de potencia embebido en el suelo de
+aluminio: el regolito concentra prácticamente toda la caída de temperatura y alrededor del \SI{91}{\percent}
+del calor perdido por el cable pasa a la cabina, un resultado que se confirma con un cálculo
+independiente de resistencias térmicas.
+\end{abstract}
+\vfill
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+Repositorio: & \url{https://github.com/judithernandez/minipde-hernandez} \\
+Etiqueta evaluada: & \texttt{actividad1-v1.0} \\
+Commit (hash corto): & \texttt{XXXXXXX} \\
+Ejecución: & \texttt{pytest -q} y \texttt{python examples/activity1\_diffusion.py} \\
+\end{tabular}
+\end{center}
+\end{titlepage}
+
+% ---------- Índice ----------
+\tableofcontents
+\newpage
+
+
+% ---------- Resumen ----------
+
+
+
+\section{Formulación del problema y supuestos}
+
+% Dominio, Fenómeno y significado físico de u, k, q
+\subsection{Fenómeno físico y variables}
+Se considera una barra de longitud $L$ cuya temperatura no es homogénea, de modo que a lo
+largo de ella se propaga un flujo de calor. La temperatura solo varía a lo largo de la barra y no
+cambia con el tiempo, por lo que se describe con una única función $u(x)$, $0 \le x \le L$. El
+material se caracteriza por su conductividad térmica $k(x) > 0$: cuanto mayor es $k$, mejor
+conduce. En el interior puede generarse calor, por ejemplo mediante una resistencia eléctrica,
+descrito por la fuente $q(x)$, el calor generado por unidad de volumen y de tiempo.
+
+% Ecuación y significado físico de F ; Balance, ley de Fourier y ecuación de difusión
+\subsection{Modelo: ecuación de difusión}
+
+El modelo combina dos leyes. La primera es un balance de energía: en un tramo infinitesimal de
+barra, en régimen estacionario, el calor que sale menos el que entra es igual al calor generado
+en su interior. Si $F(x)$ es el flujo de calor que atraviesa la sección $x$,
+
+% EQ (1)
+\begin{equation}
+  \frac{dF}{dx} = q(x). \label{eq:balance}
+\end{equation}
+
+La segunda es la ley de Fourier: el calor se desplaza hacia las zonas de menor temperatura, con
+un flujo proporcional a la conductividad y a la pendiente del perfil de temperatura,
+
+% EQ (2)
+\begin{equation}
+  F(x) = -k(x)\,\frac{du}{dx}, \label{eq:fourier}
+\end{equation}
+
+donde el signo negativo indica que el flujo va hacia donde $u$ disminuye. Sustituyendo
+\eqref{eq:fourier} en~\eqref{eq:balance} se obtiene la ecuación de difusión estacionaria:
+
+% EQ (3)
+\begin{equation}
+  -\frac{d}{dx}\left[ k(x)\,\frac{du}{dx} \right] = q(x), \qquad 0 < x < L. \label{eq:edp}
+\end{equation}
+
+% Condiciones de contorno y significado físico de u0, h_c, u_inf; Dirichlet, Robin y Neumann
+\subsection{Condiciones de contorno}
+En $x = 0$ la temperatura está fijada a un valor conocido $u_0$ (condición de Dirichlet), como
+si la barra estuviera en contacto con un baño a temperatura constante. En $x = L$ la barra cede
+calor por convección al aire, a temperatura $u_\infty$: según la ley de enfriamiento de Newton, el
+flujo cedido es proporcional a la diferencia de temperatura, con coeficiente de convección $h_c$.
+Igualándolo al flujo de conducción se obtiene una condición de Robin, que relaciona en el extremo
+el valor de $u$ con su derivada:
+
+% EQ (4)
+\begin{equation}
+  u(0) = u_0, \qquad -k(L)\,\frac{du}{dx}(L) = h_c\,\big[ u(L) - u_\infty \big]. \label{eq:cc}
+\end{equation}
+
+Si $h_c = 0$, el extremo queda aislado (condición de Neumann). La Figura~\ref{fig:problema}
+resume el problema; el cambio de material modifica la pendiente del perfil $u(x)$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{esquemas/fig1_problema.pdf}
+  \caption{Esquema del problema: perfil de temperatura $u(x)$ (arriba) y barra con dos
+  materiales, fuente de calor $q(x)$ y condiciones de contorno de Dirichlet en $x = 0$ y de Robin
+  en $x = L$ (abajo).}
+  \label{fig:problema}
+\end{figure}
+
+\subsection{Unidades}
+Todas las magnitudes se expresan en unidades del Sistema Internacional. La tabla de variables y
+la comprobación de la coherencia dimensional de~\eqref{eq:edp} y~\eqref{eq:cc} se recogen en el
+Anexo~\ref{anx:unidades}.
+
+% Supuestos y limitaciones
+\subsection{Supuestos y limitaciones}
+\begin{itemize}
+  \item \textbf{Régimen estacionario:} la temperatura no varía con el tiempo; el modelo no
+  describe transitorios.
+  \item \textbf{Modelo unidimensional:} las magnitudes solo dependen de $x$; la temperatura es
+  uniforme en cada sección y los laterales están aislados.
+  \item \textbf{$k$ y $q$ independientes de la temperatura:} el problema es lineal. Si dependieran
+  de $u$, como en materiales con grandes variaciones de temperatura o en un conductor cuya
+  resistencia cambia con $T$, sería no lineal.
+  \item \textbf{Coeficiente de convección constante:} en la realidad $h_c$ depende del movimiento
+  del aire.
+  \item \textbf{Radiación despreciable en $x = L$:} solo se considera la convección con el aire. El
+  intercambio por radiación con otras superficies a temperatura parecida es pequeño y, si se
+  quisiera incluir, linealizado tiene la misma forma que la condición de Robin y se sumaría a $h_c$
+  como un coeficiente efectivo.
+  \item \textbf{Contacto térmico perfecto entre materiales:} en la unión, la temperatura y el flujo
+  son continuos (sin resistencia de contacto).
+\end{itemize}
+
+\section{Discretización y condiciones de contorno}
+
+\subsection{Malla y celdas de control}
+La barra se divide en $M$ intervalos de longitud $h = L/M$. Como cada intervalo tiene un nodo a
+su izquierda y el último tiene además el nodo del extremo derecho, la malla tiene $N = M + 1$
+nodos, $x_i = i\,h$ con $i = 0, 1, \dots, M$, de modo que $x_0 = 0$ y $x_M = L$. En cada nodo se
+busca la solución numérica $U_i \approx u(x_i)$. En el código y en las tablas de resultados se
+indica el número de nodos $N$.
+
+A cada nodo interior se le asocia una \emph{celda de control} de longitud $h$ centrada en él,
+$[x_i - h/2,\, x_i + h/2]$: es el tramo de barra sobre el que se plantea el balance de energía, y
+en sus bordes, los puntos medios $x_{i\pm1/2}$, se evalúa el flujo de calor que entra y sale. La
+celda del nodo $x_M = L$ es distinta: a su derecha ya no hay barra sino aire, por lo que solo
+queda la mitad izquierda de la celda (Figura~\ref{fig:discretizacion}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.74\textwidth]{esquemas/fig2_discretizacion.pdf}
+  \caption{Balance de flujos en (a) la celda de control de un nodo interior y (b) la media celda
+  del nodo $x = L$, donde el flujo de salida lo fija la ley de enfriamiento de Newton.}
+  \label{fig:discretizacion}
+\end{figure}
+
+\subsection{Nodos interiores: balance de flujos}
+En la celda de cada nodo interior se aplica el balance de energía~\eqref{eq:balance}: el flujo que
+sale menos el flujo que entra es igual al calor generado en su interior,
+\begin{equation}
+  F_{i+1/2} - F_{i-1/2} = h\,q_i . \label{eq:balance_celda}
+\end{equation}
+El calor generado se aproxima por $h\,q(x_i)$, suponiendo que la fuente es prácticamente constante
+dentro de la celda (regla del punto medio). Los flujos en los bordes se obtienen con la ley de
+Fourier~\eqref{eq:fourier}. Como la solución numérica solo está definida en los nodos, la derivada
+en cada punto medio se aproxima con los dos nodos que lo rodean, separados una distancia $h$,
+mediante una fórmula de diferencias finitas centrada en ese punto:
+\begin{equation}
+  F_{i+1/2} = -k_{i+1/2}\,\frac{U_{i+1} - U_i}{h}, \qquad
+  F_{i-1/2} = -k_{i-1/2}\,\frac{U_i - U_{i-1}}{h}. \label{eq:flujos}
+\end{equation}
+Sustituyendo~\eqref{eq:flujos} en~\eqref{eq:balance_celda}, multiplicando por $h$ y agrupando por
+incógnitas se obtiene la ecuación de cada nodo interior, $i = 1, \dots, M-1$:
+\begin{equation}
+  -k_{i-1/2}\,U_{i-1} + \left(k_{i-1/2} + k_{i+1/2}\right) U_i - k_{i+1/2}\,U_{i+1} = h^2 q_i .
+  \label{eq:interior}
+\end{equation}
+El flujo $F_{i+1/2}$ que sale de una celda es el mismo que entra en la siguiente. Por ello, al sumar
+las ecuaciones de todas las celdas, los flujos interiores se cancelan por parejas y solo quedan los
+de los extremos: el esquema conserva la energía también a nivel discreto, lo que se comprueba en la
+Sección~\ref{sec:verificacion} mediante el balance global.
+
+\subsection{Conductividad en las interfaces}
+Entre dos nodos, el calor atraviesa media celda de cada material, de modo que ambas mitades
+actúan como dos resistencias térmicas en serie, $\frac{h/2}{k_i} + \frac{h/2}{k_{i+1}}$. La
+conductividad equivalente es la media armónica:
+\begin{equation}
+  k_{i+1/2} = \frac{2\,k_i\,k_{i+1}}{k_i + k_{i+1}} . \label{eq:armonica}
+\end{equation}
+Se elige la media armónica y no la aritmética porque, cuando $k$ salta entre materiales muy
+distintos, la media aritmética da un peso excesivo al valor mayor. Por ejemplo, con $k_i = 1$ y
+$k_{i+1} = 100$ la media aritmética vale $50.5$, como si el calor atravesara la interfaz casi sin
+resistencia, mientras que la armónica vale $\approx 1.98$: queda dominada por el material peor
+conductor, que es el que limita el paso del calor. Si $k$ es constante, ambas coinciden.
+
+\subsection{Condiciones de contorno}
+\paragraph{Frontera $x = 0$ (Dirichlet).} La temperatura del primer nodo es conocida, de modo que
+$U_0$ no es una incógnita y basta con imponer $U_0 = u_0$. Plantear un balance en este nodo
+añadiría al sistema una incógnita más, el flujo en $x = 0$. Esta forma de imponer la condición es
+exacta, ya que no aproxima ninguna derivada. Una vez resuelto el sistema, el balance de la media
+celda del nodo $0$ sí se utiliza, precisamente para calcular el flujo de calor que atraviesa ese
+extremo: $F_0 = F_{1/2} - q_0\,h/2$.
+
+\paragraph{Frontera $x = L$ (Robin).} Se plantea el balance en la media celda del último nodo
+(Figura~\ref{fig:discretizacion}b). Por la izquierda entra el flujo $F_{M-1/2}$, calculado con la
+ley de Fourier igual que en los nodos interiores; por la derecha sale al aire el flujo dado por la
+ley de enfriamiento de Newton, $h_c\,(U_M - u_\infty)$; y en su interior se genera $q_M\,h/2$,
+porque la otra mitad de la celda queda fuera de la barra. Multiplicando por $h$ y pasando el dato
+$u_\infty$ al segundo miembro se obtiene
+\begin{equation}
+  -k_{M-1/2}\,U_{M-1} + \left(k_{M-1/2} + h_c h\right) U_M
+  = \frac{h^2}{2}\,q_M + h_c h\,u_\infty . \label{eq:robin}
+\end{equation}
+
+\subsection{Sistema lineal y orden esperado}
+Las ecuaciones $U_0 = u_0$, \eqref{eq:interior} y~\eqref{eq:robin} forman el sistema lineal
+$A\,U = b$. La matriz $A$ es tridiagonal, con la diagonal positiva y valores negativos a ambos
+lados, porque la ecuación de cada nodo solo relaciona $U_{i-1}$, $U_i$ y $U_{i+1}$. Cada fila de $A$
+describe cómo está conectado un nodo con sus vecinos (el material y la malla), mientras que $b$
+recoge las causas del problema: la fuente y las temperaturas impuestas desde el exterior.
+\begin{equation*}
+  A = \begin{pmatrix}
+    1 & & & & \\
+    \ddots & \ddots & \ddots & & \\
+     & -k_{i-1/2} & k_{i-1/2} + k_{i+1/2} & -k_{i+1/2} & \\
+     & & \ddots & \ddots & \ddots \\
+     & & & -k_{M-1/2} & k_{M-1/2} + h_c h
+  \end{pmatrix},
+  \qquad
+  b = \begin{pmatrix} u_0 \\ \vdots \\ h^2 q_i \\ \vdots \\ \tfrac{h^2}{2} q_M + h_c h\,u_\infty \end{pmatrix}.
+\end{equation*}
+
+El orden esperado del esquema es $p = 2$. El error de truncamiento principal procede de la
+fórmula de diferencias finitas~\eqref{eq:flujos}: al estar centrada en el punto medio, en el
+desarrollo de Taylor se cancelan los términos de primer orden y el primer término que se desprecia
+es de orden $h^2$. Este orden se verifica numéricamente en la Sección~\ref{sec:verificacion}.
+
+\section{Implementación y método de resolución}
+
+\subsection{Organización del código}
+La implementación forma parte del paquete MiniPDE y separa la definición del modelo, la
+discretización, la resolución y la visualización. Los módulos de \texttt{src/minipde} no contienen
+datos de ningún caso concreto: todos los parámetros se pasan como argumentos, de modo que el mismo
+código resuelve el caso manufacturado y el caso físico.
+\begin{itemize}
+  \item \texttt{mesh.py}: malla uniforme y su comprobación.
+  \item \texttt{boundary\_conditions.py}: comprobación de los datos de Dirichlet y Robin,
+  reutilizable por otros modelos.
+  \item \texttt{models/diffusion\_stationary.py}: ensamblaje de $A\,U = b$, media armónica, flujos
+  en los extremos y defecto del balance global.
+  \item \texttt{linear\_solvers.py} y \texttt{verification.py}: resolución del sistema (NumPy o
+  Thomas), errores, orden observado y residuo.
+  \item \texttt{examples/activity1\_diffusion.py}: definición de los dos casos, estudio de
+  convergencia, tablas y figuras.
+\end{itemize}
+
+Dos decisiones de diseño merecen comentario. Las comprobaciones de los datos de contorno se
+separan en \texttt{boundary\_conditions.py} porque no dependen del modelo y podrán reutilizarse en
+otras ecuaciones, mientras que la fila de Robin se ensambla dentro del modelo, ya que procede del
+balance de la media celda de esta discretización. Además, el cálculo de los flujos en los extremos
+está en una única función interna, que usan tanto el balance global como el análisis del caso
+físico, de modo que cada cálculo vive en un solo sitio y cada función pública valida sus entradas
+una sola vez.
+
+\subsection{Validación de las entradas}
+Cada función pública comprueba sus datos antes de calcular y, si algo no es válido, lanza un
+\texttt{ValueError} con un mensaje que indica qué falla y por qué. Se comprueba que la malla sea
+unidimensional, finita, estrictamente creciente, uniforme y con al menos tres nodos; que $k$ y $q$
+tengan un valor finito en cada nodo y que $k > 0$; que $u_0$ y $u_\infty$ sean finitos; y que
+$h_c \ge 0$, ya que $h_c < 0$ haría pasar el calor del aire frío a la pared caliente. No se exige
+que $q$, $u_0$ ni $u_\infty$ sean positivos: una fuente negativa representa un sumidero de calor,
+y en el caso manufacturado $u_\infty = -\pi$.
+
+\subsection{Resolución del sistema y ejecución}
+El sistema se resuelve con \texttt{np.linalg.solve}, que aplica una factorización LU a la matriz
+completa, y se compara con el algoritmo de Thomas de MiniPDE, que realiza la misma eliminación
+gaussiana trabajando solo sobre las tres diagonales. Thomas es el método adecuado para este
+problema: su coste crece como $N$, frente a $N^3$ en el método directo denso, y no necesita
+pivotamiento porque $A$ es diagonalmente dominante (en las filas interiores la diagonal es igual a
+la suma de los valores absolutos de los vecinos, y en las filas de contorno es estrictamente
+mayor si $h_c > 0$). La calidad de la resolución se mide con el residuo relativo
+$\lVert b - A\,U \rVert_2 / \lVert b \rVert_2$, que debe ser del orden del redondeo de la
+máquina.
+
+Todo el trabajo se reproduce desde la raíz del repositorio con dos órdenes:
+\texttt{pytest -q} ejecuta los 50 tests y \texttt{python examples/activity1\_diffusion.py}
+imprime las tablas y guarda las figuras en la carpeta \texttt{figures/}.
+
+\section{Verificación y diseño de los experimentos}\label{sec:verificacion}
+
+\subsection{Pruebas automatizadas}
+La batería contiene 50 tests. Los de validación de las entradas están diseñados para que cada
+caso de rechazo rompa una sola comprobación y deje correcto el resto de datos: si un caso rompiera
+dos a la vez, siempre saltaría el primer error y la segunda comprobación nunca se probaría. Se
+complementan con tests de aceptación de los casos válidos poco habituales ($q \le 0$, $h_c = 0$,
+$u_\infty < 0$), que comprueban que no se rechazan y que se devuelven convertidos a números
+reales. Además, se incluyen tres tests del modelo:
+\begin{itemize}
+  \item \textbf{Ensamblaje:} en las filas interiores los coeficientes suman cero, los vecinos valen
+  $-k_{i\pm1/2}$ con la media armónica y el segundo miembro es $h^2 q_i$.
+  \item \textbf{Condiciones de contorno:} la fila $0$ es $(1, 0, \dots, 0)$ con $b_0 = u_0$, y la
+  última fila y $b_M$ coinciden con~\eqref{eq:robin}.
+  \item \textbf{Caso de referencia:} con $k = 1$ y $q = 0$ la solución exacta es una recta; como la
+  fórmula de diferencias finitas es exacta para funciones lineales, la solución numérica debe
+  coincidir con ella en todos los nodos.
+\end{itemize}
+
+\subsection{Solución manufacturada}
+Para medir el error se elige una solución suave, $u(x) = \sin(\pi x)$ en $[0, 1]$, con $k = 1$.
+La fuente se obtiene sustituyéndola en~\eqref{eq:edp}, $q(x) = \pi^2 \sin(\pi x)$, y los datos de
+contorno se despejan de~\eqref{eq:cc}: $u_0 = u(0) = 0$ y, con $h_c = 1$,
+$-u'(1) = \pi = h_c\,[\,u(1) - u_\infty\,] = -u_\infty$, es decir, $u_\infty = -\pi$.
+
+\subsection{Estudio de convergencia y medidas}\label{sec:medidas}
+Se resuelve en seis mallas, $N = 21, 41, 81, 161, 321$ y $641$, duplicando la resolución en cada
+una. En cada malla se calculan:
+\begin{itemize}
+  \item los errores $E_\infty = \max_i |U_i - u(x_i)|$ (el peor nodo) y
+  $E_{L^2} = \big(h \sum_i (U_i - u(x_i))^2\big)^{1/2}$ (el error global, que con el factor $h$ no
+  depende del número de nodos);
+  \item el orden observado entre mallas consecutivas, $p = \log(E_h / E_{h/2}) / \log 2$;
+  \item el residuo relativo, el defecto del balance global $|F_L - F_0 - Q|$, donde $Q$ es el calor
+  generado sumado celda a celda, y la diferencia máxima entre la solución de Thomas y la de NumPy.
+\end{itemize}
+
+\subsection{Caso físico: suelo de un hábitat lunar}
+Se modela el suelo de un hábitat apoyado sobre el regolito lunar (Figura~\ref{fig:caso_fisico} y
+Tabla~\ref{tab:caso_fisico}).
+El dominio va desde \SI{1}{\metre} de profundidad en el regolito, donde la temperatura es estable a
+lo largo del ciclo día-noche (Dirichlet), hasta la superficie del suelo de aluminio en contacto con
+el aire de la cabina (Robin). Se estudia el suelo, y no el techo o las paredes, porque es la única
+envolvente con condiciones estacionarias: el blindaje superior está expuesto a la oscilación
+día-noche de la superficie (de unos \SI{300}{\kelvin}), y su tiempo de difusión,
+$\tau \sim e^2 \rho c / k$, es del orden de años para \SI{1}{\metre} de regolito, mucho mayor que los
+14 días de un día lunar, por lo que su estudio requiere un modelo transitorio. Embebido en el suelo de aluminio discurre un cable de potencia, perpendicular a $x$ (en la
+Figura~\ref{fig:caso_fisico}b se ve su sección), cuyas pérdidas por efecto Joule se reparten
+uniformemente en el espesor del aluminio. La pregunta que se quiere responder es
+qué parte del calor del cable acaba en la cabina y qué parte se pierde hacia el regolito.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.74\textwidth]{esquemas/fig3_caso_fisico.pdf}
+  \caption{Caso físico: (a) hábitat cubierto de regolito, con el recorte del suelo que se modela;
+  (b) modelo 1D equivalente (no a escala), del regolito profundo ($x = 0$) a la superficie del suelo
+  ($x = L$). Las flechas indican hacia dónde va el calor del cable: la mayor parte hacia la cabina y
+  una pequeña parte hacia el regolito (Sección~\ref{sec:resultados}).}
+  \label{fig:caso_fisico}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Datos del caso físico.}\label{tab:caso_fisico}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Dato & Valor & Unidades & Fuente \\
+\midrule
+Espesor del regolito / del aluminio & $1$ / $0.005$ & \si{\metre} & elección del caso \\
+$k$ regolito & $0.01$ & \si{\watt\per\metre\per\kelvin} & Apollo 15~\cite{langseth} y Diviner~\cite{hayne} \\
+$k$ aluminio 2219 & $120$ & \si{\watt\per\metre\per\kelvin} & propiedades de la aleación~\cite{al2219} \\
+Pérdidas del cable & $5$ (\SI{1000}{\watt\per\metre\cubed}) & \si{\watt\per\metre\squared} & supuesto \\
+$u_0$ (regolito a \SI{1}{\metre}) & $250$ & \si{\kelvin} & Apollo 15~\cite{langseth} \\
+$h_c$ (aire de la cabina) & $4$ & \si{\watt\per\metre\squared\per\kelvin} & convección en suelos~\cite{novoselac} \\
+$u_\infty$ (aire de la cabina) & $293$ & \si{\kelvin} & confort (\SI{20}{\celsius}) \\
+Malla & $N = 1006$, $h = 1$ & mm & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El nodo situado en la interfaz ($x = \SI{1}{\metre}$) requiere un tratamiento específico. Por el
+redondeo de su posición, una comparación directa con la interfaz lo asignaba al regolito, de modo
+que su celda, mitad regolito y mitad aluminio, no recibía fuente y se perdía
+\SI{0.5}{\watt\per\metre\squared} del calor del cable. Por ello, ese nodo toma en $q$ la media de
+los dos lados ($Q/2$), que es el calor de su celda, y en $k$ el valor del aluminio, ya que $k$ solo
+interviene a través de las medias armónicas con sus vecinos. Las comparaciones se hacen con un
+margen de $h/2$ para no depender del redondeo.
+
+\section{Resultados y discusión}\label{sec:resultados}
+
+\subsection{Caso manufacturado: verificación}
+La Figura~\ref{fig:manufacturada}a compara la solución numérica con la exacta en la malla más
+gruesa ($N = 21$, $h = \SI{0.05}{\metre}$). La diferencia no se aprecia a simple vista: el error
+máximo es de \SI{3.2e-3}{\kelvin}, un \SI{0.3}{\percent} del valor máximo de la solución. Para cuantificarlo
+y ver cómo disminuye al refinar se recurre a las normas del error, recogidas en la
+Tabla~\ref{tab:convergencia}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}{0.43\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../figures/solucion_manufacturada.pdf}\\
+    \small (a)
+  \end{minipage}\hspace{0.04\textwidth}
+  \begin{minipage}{0.43\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../figures/convergencia_loglog.pdf}\\
+    \small (b)
+  \end{minipage}
+  \caption{Caso manufacturado: (a) solución numérica ($N = 21$) frente a la exacta;
+  (b) errores $E_\infty$ y $E_{L^2}$ frente a $h$ en escala log-log, con la recta de referencia $h^2$.}
+  \label{fig:manufacturada}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Estudio de convergencia del caso manufacturado. Residuo, balance y diferencia entre Thomas y NumPy, definidos en la Sección~\ref{sec:medidas}.}\label{tab:convergencia}
+\small
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+$N$ & $h$ & $E_\infty$ & $E_{L^2}$ & $p_\infty$ & $p_{L^2}$ & Residuo & Balance & Dif.\ Thomas \\
+\midrule
+21  & 0.05000   & 3.231e-3 & 1.280e-3 & ---     & ---    & 2.7e-15 & 8.9e-16 & 2.8e-16 \\
+41  & 0.02500   & 8.075e-4 & 3.059e-4 & 2.0004  & 2.0650 & 7.3e-15 & 2.7e-14 & 1.4e-15 \\
+81  & 0.01250   & 2.019e-4 & 7.472e-5 & 2.0001  & 2.0335 & 2.4e-14 & 3.6e-14 & 4.4e-16 \\
+161 & 0.00625   & 5.047e-5 & 1.846e-5 & 2.0000  & 2.0170 & 6.8e-14 & 6.8e-14 & 1.4e-15 \\
+321 & 0.003125  & 1.262e-5 & 4.588e-6 & 2.0000  & 2.0086 & 1.7e-13 & 1.8e-13 & 7.8e-16 \\
+641 & 0.0015625 & 3.154e-6 & 1.144e-6 & 2.0000  & 2.0043 & 4.8e-13 & 4.0e-13 & 2.3e-15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Orden de convergencia.} Cada vez que $h$ se divide entre dos, los errores se dividen
+aproximadamente entre cuatro, por lo que el orden observado es $p \approx 2$, el esperado. En la
+Figura~\ref{fig:manufacturada}b ambos errores forman rectas paralelas a la referencia $h^2$: si
+$E \approx C\,h^p$, entonces $\log E = \log C + p \log h$, de modo que en escala log-log la pendiente
+es el orden $p$ y la altura, $\log C$, el tamaño del error. $E_{L^2}$ es menor que $E_\infty$, porque
+promedia el error de todos los nodos en lugar de quedarse con el peor, pero converge con el mismo
+orden. $p_\infty$ vale $2.000$ desde la primera malla, mientras que $p_{L^2}$ se aproxima a $2$
+desde arriba y su diferencia con $2$ se reduce a la mitad en cada refinamiento, hasta $2.004$ en la
+malla más fina: con seis mallas se observa que $E_{L^2}$ se aproxima al régimen asintótico.
+
+\paragraph{Residuo, balance y solver.} El residuo relativo y el defecto del balance global son del
+orden del error de redondeo de la máquina, unas $10^{7}$ veces menores que el error: el sistema se
+resuelve correctamente, el esquema conserva la energía y el error de la solución se debe casi
+por completo a la discretización. Ambos crecen ligeramente al refinar, porque el número de condición
+de $A$ aumenta aproximadamente como $1/h^2$ y amplifica más el redondeo, pero siguen siendo
+despreciables. Las soluciones de Thomas y de NumPy coinciden hasta $\sim 10^{-15}$.
+
+\subsection{Caso físico: suelo del hábitat lunar}
+La Figura~\ref{fig:caso_fisico_res} muestra el perfil de temperatura. En el regolito la
+temperatura crece linealmente desde \SI{250}{\kelvin} hasta $\approx$ \SI{294.1}{\kelvin}: al no haber
+fuente ($q = 0$), el flujo es el mismo en toda la capa y, con $k$ constante, la pendiente también. El
+regolito concentra prácticamente toda la diferencia de temperatura del problema. En el
+aluminio, que conduce unas $12\,000$ veces mejor, el perfil es casi horizontal: allí sí hay fuente
+y el perfil es curvo, pero la variación de temperatura en el metal es del orden de
+$q''\,e_{Al}/k_{Al} \approx \SI{2e-4}{\kelvin}$, y en la interfaz
+aparece el cambio brusco de pendiente: el flujo es continuo, de modo que la pendiente es
+inversamente proporcional a la conductividad.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{../figures/caso_fisico_suelo.pdf}
+  \caption{Perfil de temperatura en el suelo del hábitat: (a) dominio completo; (b) detalle de los
+  últimos \SI{2}{\centi\metre}, con el aluminio sombreado.}
+  \label{fig:caso_fisico_res}
+\end{figure}
+
+Del calor generado por el cable, \SI{5.0}{\watt\per\metre\squared}, $F_L =
+\SI{4.56}{\watt\per\metre\squared}$ ($\approx\SI{91}{\percent}$) pasa a la cabina y $|F_0| =
+\SI{0.44}{\watt\per\metre\squared}$ ($\approx\SI{9}{\percent}$) se pierde hacia el regolito; la superficie del
+suelo queda a \SI{294.1}{\kelvin}, unos \SI{1.1}{\kelvin} por encima del aire. El reparto se explica
+con las resistencias térmicas de los dos caminos: la del regolito,
+$R_r = e/k = \SI{100}{\metre\squared\kelvin\per\watt}$, es unas 400 veces mayor que la de la
+convección, $R_c = 1/h_c = \SI{0.25}{\metre\squared\kelvin\per\watt}$. Como el aluminio es
+prácticamente isotermo, a una temperatura $T_m$, su balance se puede plantear a mano: el calor del
+cable, $q'' = \SI{5}{\watt\per\metre\squared}$, sale por los dos caminos,
+\begin{equation*}
+  q'' = \frac{T_m - u_0}{R_r} + \frac{T_m - u_\infty}{R_c}
+  \;\Rightarrow\;
+  T_m = \frac{q'' + u_0/R_r + u_\infty/R_c}{1/R_r + 1/R_c} = \SI{294.14}{\kelvin},
+\end{equation*}
+de donde $F_L = (T_m - u_\infty)/R_c = \SI{4.559}{\watt\per\metre\squared}$ y
+$F_0 = -(T_m - u_0)/R_r = \SI{-0.441}{\watt\per\metre\squared}$. Estos valores coinciden con los
+del código con diferencias del orden de \SI{e-4}{\watt\per\metre\squared}, lo que valida el caso
+físico de forma independiente. Para el diseño del hábitat, esto
+significa que las pérdidas del cable se suman casi íntegramente a la carga térmica de la cabina.
+
+El balance global se cumple ($F_L - F_0 = \SI{5.0000}{\watt\per\metre\squared}$) y el residuo
+relativo es $9 \cdot 10^{-14}$. El defecto del balance, $7 \cdot 10^{-9}$, es mayor que en el caso
+manufacturado porque el salto de conductividad empeora el condicionamiento de $A$, pero sigue siendo
+despreciable frente a los flujos.
+
+\section{Conclusiones, limitaciones y mejoras}
+El solver conservativo implementado alcanza el orden 2 esperado en $L^\infty$ y $L^2$, resuelve
+el sistema al nivel del redondeo y conserva la energía; en el caso físico, el regolito aísla tanto
+que la mayor parte del calor del cable acaba en la cabina.
+
+\paragraph{Limitaciones.} El modelo es estacionario y unidimensional: no describe el ciclo
+día-noche (por eso se estudia el suelo) ni los efectos laterales. Se supone $k$ independiente de la
+temperatura y $h_c$ constante, aunque con la gravedad lunar la convección natural es más débil. La
+interfaz en un nodo introduce un error local de orden $h$, con efecto inferior a $10^{-4}$ en los
+flujos.
+
+\paragraph{Mejoras.} Matriz dispersa para mallas más finas; estudio de independencia de malla del
+caso físico; $k(u)$ y radiación (problema no lineal); y régimen transitorio para estudiar el ciclo
+térmico del techo y las paredes.
+
+\section{Declaración de uso de IA}
+Se ha utilizado Claude (Anthropic) para repasar conceptos, revisar el código y los tests de la
+alumna, reorganizar el script en funciones, generar los esquemas de las
+Figuras~\ref{fig:problema}--\ref{fig:caso_fisico}, buscar datos de referencia del caso físico y
+redactar el informe a partir de las explicaciones de la alumna. La deducción de las ecuaciones
+discretas, el ensamblaje, las funciones de error y de balance y la interpretación de los resultados
+son de la alumna. Todo se ha validado con los tests, el estudio de convergencia y la comprobación a
+mano del caso físico. Tras la revisión personal se reescribió el texto para ajustarlo al
+razonamiento propio, se eliminaron afirmaciones que no se podían justificar, se corrigieron las
+figuras y la notación, y se modificaron los tests generados.
+
+\begin{thebibliography}{9}
+\bibitem{langseth} M.~G. Langseth, S.~P. Clark, J.~L. Chute, S.~J. Keihm y A.~E. Wechsler.
+  \emph{The Apollo 15 lunar heat-flow measurement}. The Moon, 4, 390--410, 1972.
+\bibitem{hayne} P.~O. Hayne et al. \emph{Global regolith thermophysical properties of the Moon
+  from the Diviner Lunar Radiometer Experiment}. J. Geophys. Res. Planets, 122, 2017.
+\bibitem{al2219} \emph{2219 aluminium alloy}. Wikipedia (propiedades térmicas), consultado el 8 de
+  diciembre de 2026.
+\bibitem{novoselac} A.~Novoselac, B.~J. Burley y J.~Srebric. \emph{Development of new and validation of
+  existing convection correlations for rooms with displacement ventilation systems}. Energy and
+  Buildings, 38, 163--173, 2006.
+\end{thebibliography}
+
+\appendix
+
+\section{Unidades y coherencia dimensional}\label{anx:unidades}
+
+La Tabla~\ref{tab:unidades} recoge las variables y parámetros del modelo, junto con su
+significado y sus unidades en el Sistema Internacional.
+
+\begin{table}[htbp]
+\centering
+\caption{Variables y parámetros del modelo}\label{tab:unidades}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Símbolo & Significado & Unidades (SI) \\
+\midrule
+$x$        & Posición                              & \si{\metre} \\
+$L$        & Longitud de la barra                  & \si{\metre} \\
+$u(x)$     & Temperatura                           & \si{\kelvin} \\
+$k(x)$     & Conductividad térmica                 & \si{\watt\per\metre\per\kelvin} \\
+$q(x)$     & Fuente de calor por unidad de volumen & \si{\watt\per\metre\cubed} \\
+$F(x)$     & Flujo de calor por unidad de área     & \si{\watt\per\metre\squared} \\
+$u_0$      & Temperatura impuesta en $x = 0$       & \si{\kelvin} \\
+$h_c$      & Coeficiente de convección             & \si{\watt\per\metre\squared\per\kelvin} \\
+$u_\infty$ & Temperatura del aire (ambiente)       & \si{\kelvin} \\
+$h$        & Paso de malla                         & \si{\metre} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para comprobar la coherencia dimensional del modelo se verifica que los dos miembros de la
+ecuación de difusión~\eqref{eq:edp} y de la condición de Robin~\eqref{eq:cc} tienen las mismas
+unidades. Denotando por $[\,\cdot\,]$ las unidades de una magnitud, el miembro izquierdo
+de~\eqref{eq:edp} tiene las mismas unidades que la fuente $q$:
+\begin{equation*}
+  \left[ \frac{d}{dx}\left( k\,\frac{du}{dx} \right) \right]
+  = \frac{1}{\si{\metre}} \cdot \si{\watt\per\metre\per\kelvin} \cdot \frac{\si{\kelvin}}{\si{\metre}}
+  = \si{\watt\per\metre\cubed} = [\,q\,].
+\end{equation*}
+En la condición de Robin~\eqref{eq:cc}, ambos miembros se expresan en unidades de flujo:
+\begin{equation*}
+  \left[ k\,\frac{du}{dx} \right]
+  = \si{\watt\per\metre\per\kelvin} \cdot \frac{\si{\kelvin}}{\si{\metre}}
+  = \si{\watt\per\metre\squared}
+  = \si{\watt\per\metre\squared\per\kelvin} \cdot \si{\kelvin}
+  = \big[\, h_c\,(u - u_\infty) \,\big],
+\end{equation*}
+lo que es coherente con su significado físico: el flujo que llega al extremo por conducción es
+igual al que el aire evacua por convección.
+
+
+\end{document}
