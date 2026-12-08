@@ -39,7 +39,7 @@ def q_func(x):
 
 
 # --- Estudio de convergencia ---
-sizes = (21, 41, 81, 161)
+sizes = (21, 41, 81, 161, 321, 641)
 hs, max_errors, l2_errors, residuals, defects, thomas_diffs = [], [], [], [], [], []
 mallas, temps = [], []
 for N in sizes:
