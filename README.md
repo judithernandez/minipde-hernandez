@@ -71,3 +71,46 @@ python examples/nonlinear_system_demo.py
 python examples/nonlinear_poisson_1d.py
 python -m pytest -q
 ```
+
+## Actividad 1 · Difusión estacionaria con conductividad variable
+
+Autora: Judith Hernández i Ribé. Versión evaluada: etiqueta `actividad1-v1.0`.
+
+Resuelve $-(k\,u')' = q$ en $(0, L)$ con Dirichlet en $x = 0$ y Robin (convección) en
+$x = L$, mediante una discretización conservativa con flujos en los puntos medios y media
+armónica de $k$ en las interfaces.
+
+### Archivos de la actividad
+
+| Archivo | Contenido |
+|---|---|
+| `src/minipde/models/diffusion_stationary.py` | Ensamblaje de $A\,U = b$, media armónica, flujos en los extremos y balance global |
+| `src/minipde/boundary_conditions.py` | Comprobación de los datos de Dirichlet y Robin |
+| `src/minipde/mesh.py` | Malla uniforme y su comprobación |
+| `src/minipde/verification.py` | Errores $L^\infty$ y $L^2$, orden observado y residuo |
+| `examples/activity1_diffusion.py` | Caso manufacturado (estudio de convergencia) y caso físico (suelo de un hábitat lunar) |
+| `tests/test_diffusion_stationary.py`, `tests/test_boundary_conditions.py`, `tests/test_mesh.py` | Tests automatizados |
+| `reports/actividad1.pdf` | Informe técnico |
+
+### Reproducir los resultados
+
+Desde la raíz del repositorio, en macOS o Linux:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+pytest -q
+python examples/activity1_diffusion.py
+```
+
+En Windows (PowerShell), la activación es `.venv\Scripts\Activate.ps1`; el resto de órdenes es
+igual.
+
+`pytest -q` ejecuta los 50 tests. El script imprime la tabla de convergencia (seis mallas) y
+los resultados del caso físico, y guarda las figuras en `figures/` (carpeta generada, no
+versionada). Para compilar el informe, después de ejecutar el script:
+
+```bash
+latexmk -pdf -cd reports/actividad1.tex
+```
