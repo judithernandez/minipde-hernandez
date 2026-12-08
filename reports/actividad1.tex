@@ -98,9 +98,175 @@ barra, se obtiene una condición de tipo Robin, que relaciona en el extremo el v
 
 Si $h_c = 0$, el extremo queda aislado y la condición se reduce a una de tipo Neumann.
 
-% Unidades y coherencia dimensional
+La Figura~\ref{fig:problema} resume el problema: una barra que puede estar formada por varios
+materiales, con la temperatura impuesta en $x = 0$, intercambio convectivo con el aire en $x = L$
+y una fuente de calor distribuida en su interior. El calor fluye hacia donde la temperatura
+disminuye, y el cambio de material modifica la pendiente del perfil $u(x)$.
 
-\subsection{Unidades y coherencia dimensional}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.95\textwidth]{esquemas/fig1_problema.pdf}
+  \caption{Esquema del problema: perfil de temperatura $u(x)$ (arriba) y barra con dos
+  materiales, fuente de calor $q(x)$ y condiciones de contorno de Dirichlet en $x = 0$ y de Robin
+  en $x = L$ (abajo).}
+  \label{fig:problema}
+\end{figure}
+
+\subsection{Unidades}
+Todas las magnitudes se expresan en unidades del Sistema Internacional. La tabla de variables y
+la comprobación de la coherencia dimensional de~\eqref{eq:edp} y~\eqref{eq:cc} se recogen en el
+Anexo~\ref{anx:unidades}.
+
+% Supuestos y limitaciones
+\subsection{Supuestos y limitaciones}
+\begin{itemize}
+  \item \textbf{Régimen estacionario:} la temperatura no varía con el tiempo; se supone que el
+  sistema ha alcanzado el equilibrio. El modelo no describe, por tanto, los transitorios de
+  arranque o apagado, en los que la temperatura todavía está cambiando.
+
+  \item \textbf{Modelo unidimensional:} todas las magnitudes dependen únicamente de la posición
+  $x$ a lo largo de la barra, de modo que la temperatura es uniforme en cada sección y los
+  laterales se consideran aislados. Si la barra fuera ancha o perdiera calor por los laterales,
+  la temperatura variaría también en la sección transversal y el modelo dejaría de ser válido.
+
+  \item \textbf{Conductividad independiente de la temperatura:} $k$ puede variar con la posición,
+  pero no con la temperatura, lo que hace el problema lineal. En materiales reales sometidos a
+  grandes variaciones de temperatura, la conductividad cambia y esta hipótesis pierde precisión.
+
+  \item \textbf{Fuente de calor conocida e independiente de la temperatura:} la fuente $q(x)$ es
+  un dato del problema. Si dependiera de la temperatura, como ocurre en un conductor eléctrico
+  cuya resistencia varía con $T$, el problema pasaría a ser no lineal.
+
+  \item \textbf{Coeficiente de convección constante:} se supone un valor fijo de $h_c$, aunque en
+  la realidad depende del movimiento del aire: es pequeño con aire en calma y aumenta con el
+  viento o con ventilación forzada.
+
+  \item \textbf{Radiación despreciable:} en el extremo $x = L$ solo se considera el intercambio de
+  calor por convección. A temperaturas elevadas la radiación, que crece con $T^4$, deja de ser
+  despreciable. En el vacío, como en aplicaciones espaciales, no hay convección y la radiación es
+  el único mecanismo de evacuación de calor, por lo que la condición de Robin con aire no sería
+  aplicable.
+
+  \item \textbf{Contacto térmico perfecto entre materiales:} cuando la barra está formada por
+  materiales distintos, se supone que en la unión no existe resistencia térmica de contacto y
+  que la temperatura y el flujo son continuos. En una unión real esta resistencia produce un
+  pequeño salto de temperatura que el modelo no recoge.
+\end{itemize}
+
+\section{Discretización y condiciones de contorno}
+
+\subsection{Malla y celdas de control}
+La barra se divide en $M$ intervalos de longitud $h = L/M$. Como cada intervalo tiene un nodo a
+su izquierda y el último tiene además el nodo del extremo derecho, la malla tiene $N = M + 1$
+nodos, $x_i = i\,h$ con $i = 0, 1, \dots, M$, de modo que $x_0 = 0$ y $x_M = L$. En cada nodo se
+busca la solución numérica $U_i \approx u(x_i)$. En el código y en las tablas de resultados se
+indica el número de nodos $N$.
+
+A cada nodo interior se le asocia una \emph{celda de control} de longitud $h$ centrada en él,
+$[x_i - h/2,\, x_i + h/2]$: es el tramo de barra sobre el que se plantea el balance de energía, y
+en sus bordes, los puntos medios $x_{i\pm1/2}$, se evalúa el flujo de calor que entra y sale. La
+celda del nodo $x_M = L$ es distinta: a su derecha ya no hay barra sino aire, por lo que solo
+queda la mitad izquierda de la celda (Figura~\ref{fig:discretizacion}).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{esquemas/fig2_discretizacion.pdf}
+  \caption{Balance de flujos en (a) la celda de control de un nodo interior y (b) la media celda
+  del nodo $x = L$, donde el flujo de salida lo fija la ley de enfriamiento de Newton.}
+  \label{fig:discretizacion}
+\end{figure}
+
+\subsection{Nodos interiores: balance de flujos}
+En la celda de cada nodo interior se aplica el balance de energía~\eqref{eq:balance}: el flujo que
+sale menos el flujo que entra es igual al calor generado en su interior,
+\begin{equation}
+  F_{i+1/2} - F_{i-1/2} = h\,q_i . \label{eq:balance_celda}
+\end{equation}
+El calor generado se aproxima por $h\,q(x_i)$, suponiendo que la fuente es prácticamente constante
+dentro de la celda (regla del punto medio). Los flujos en los bordes se obtienen con la ley de
+Fourier~\eqref{eq:fourier}. Como la solución numérica solo está definida en los nodos, la derivada
+en cada punto medio se aproxima con los dos nodos que lo rodean, separados una distancia $h$,
+mediante una fórmula de diferencias finitas centrada en ese punto:
+\begin{equation}
+  F_{i+1/2} = -k_{i+1/2}\,\frac{U_{i+1} - U_i}{h}, \qquad
+  F_{i-1/2} = -k_{i-1/2}\,\frac{U_i - U_{i-1}}{h}. \label{eq:flujos}
+\end{equation}
+Sustituyendo~\eqref{eq:flujos} en~\eqref{eq:balance_celda}, multiplicando por $h$ y agrupando por
+incógnitas se obtiene la ecuación de cada nodo interior, $i = 1, \dots, M-1$:
+\begin{equation}
+  -k_{i-1/2}\,U_{i-1} + \left(k_{i-1/2} + k_{i+1/2}\right) U_i - k_{i+1/2}\,U_{i+1} = h^2 q_i .
+  \label{eq:interior}
+\end{equation}
+El flujo $F_{i+1/2}$ que sale de una celda es el mismo que entra en la siguiente. Por ello, al sumar
+las ecuaciones de todas las celdas, los flujos interiores se cancelan por parejas y solo quedan los
+de los extremos: el esquema conserva la energía también a nivel discreto, lo que se comprueba en la
+Sección~\ref{sec:verificacion} mediante el balance global.
+
+\subsection{Conductividad en las interfaces}
+Entre dos nodos, el calor atraviesa media celda de cada material, de modo que ambas mitades
+actúan como dos resistencias térmicas en serie, $\frac{h/2}{k_i} + \frac{h/2}{k_{i+1}}$. La
+conductividad equivalente es la media armónica:
+\begin{equation}
+  k_{i+1/2} = \frac{2\,k_i\,k_{i+1}}{k_i + k_{i+1}} . \label{eq:armonica}
+\end{equation}
+Se elige la media armónica y no la aritmética porque, cuando $k$ salta entre materiales muy
+distintos, la media aritmética da un peso excesivo al valor mayor. Por ejemplo, con $k_i = 1$ y
+$k_{i+1} = 100$ la media aritmética vale $50.5$, como si el calor atravesara la interfaz casi sin
+resistencia, mientras que la armónica vale $\approx 1.98$: queda dominada por el material peor
+conductor, que es el que limita el paso del calor. Si $k$ es constante, ambas coinciden.
+
+\subsection{Condiciones de contorno}
+\paragraph{Frontera $x = 0$ (Dirichlet).} La temperatura del primer nodo es conocida, de modo que
+$U_0$ no es una incógnita y basta con imponer $U_0 = u_0$. Plantear un balance en este nodo
+añadiría al sistema una incógnita más, el flujo en $x = 0$. Esta forma de imponer la condición es
+exacta, ya que no aproxima ninguna derivada. Una vez resuelto el sistema, el balance de la media
+celda del nodo $0$ sí se utiliza, precisamente para calcular el flujo de calor que atraviesa ese
+extremo: $F_0 = F_{1/2} - q_0\,h/2$.
+
+\paragraph{Frontera $x = L$ (Robin).} Se plantea el balance en la media celda del último nodo
+(Figura~\ref{fig:discretizacion}b). Por la izquierda entra el flujo $F_{M-1/2}$, calculado con la
+ley de Fourier igual que en los nodos interiores; por la derecha sale al aire el flujo dado por la
+ley de enfriamiento de Newton, $h_c\,(U_M - u_\infty)$; y en su interior se genera $q_M\,h/2$,
+porque la otra mitad de la celda queda fuera de la barra. Multiplicando por $h$ y pasando el dato
+$u_\infty$ al segundo miembro se obtiene
+\begin{equation}
+  -k_{M-1/2}\,U_{M-1} + \left(k_{M-1/2} + h_c h\right) U_M
+  = \frac{h^2}{2}\,q_M + h_c h\,u_\infty . \label{eq:robin}
+\end{equation}
+
+\subsection{Sistema lineal y orden esperado}
+Las ecuaciones $U_0 = u_0$, \eqref{eq:interior} y~\eqref{eq:robin} forman el sistema lineal
+$A\,U = b$. La matriz $A$ es tridiagonal, con la diagonal positiva y valores negativos a ambos
+lados, porque la ecuación de cada nodo solo relaciona $U_{i-1}$, $U_i$ y $U_{i+1}$. Cada fila de $A$
+describe cómo está conectado un nodo con sus vecinos (el material y la malla), mientras que $b$
+recoge las causas del problema: la fuente y las temperaturas impuestas desde el exterior.
+\begin{equation*}
+  A = \begin{pmatrix}
+    1 & & & & \\
+    \ddots & \ddots & \ddots & & \\
+     & -k_{i-1/2} & k_{i-1/2} + k_{i+1/2} & -k_{i+1/2} & \\
+     & & \ddots & \ddots & \ddots \\
+     & & & -k_{M-1/2} & k_{M-1/2} + h_c h
+  \end{pmatrix},
+  \qquad
+  b = \begin{pmatrix} u_0 \\ \vdots \\ h^2 q_i \\ \vdots \\ \tfrac{h^2}{2} q_M + h_c h\,u_\infty \end{pmatrix}.
+\end{equation*}
+
+El orden esperado del esquema es $p = 2$. El error de truncamiento principal procede de la
+fórmula de diferencias finitas~\eqref{eq:flujos}: al estar centrada en el punto medio, en el
+desarrollo de Taylor se cancelan los términos de primer orden y el primer término que se desprecia
+es de orden $h^2$. Este orden se verifica numéricamente en la Sección~\ref{sec:verificacion}.
+
+\section{Implementación y método de resolución}
+\section{Verificación y diseño de los experimentos}\label{sec:verificacion}
+\section{Resultados y discusión}
+\section{Conclusiones, limitaciones y mejoras}
+\section{Declaración de uso de IA}
+\section*{Referencias}
+
+\appendix
+
+\section{Unidades y coherencia dimensional}\label{anx:unidades}
 
 La Tabla~\ref{tab:unidades} recoge las variables y parámetros del modelo, junto con su
 significado y sus unidades en el Sistema Internacional.
@@ -146,54 +312,5 @@ En la condición de Robin~\eqref{eq:cc}, ambos miembros se expresan en unidades 
 lo que es coherente con su significado físico: el flujo que llega al extremo por conducción es
 igual al que el aire evacua por convección.
 
-% Supuestos y limitaciones
-\subsection{Supuestos y limitaciones}
-\begin{itemize}
-  \item \textbf{Régimen estacionario:} la temperatura no varía con el tiempo; se supone que el
-  sistema ha alcanzado el equilibrio. El modelo no describe, por tanto, los transitorios de
-  arranque o apagado, en los que la temperatura todavía está cambiando.
 
-  \item \textbf{Modelo unidimensional:} todas las magnitudes dependen únicamente de la posición
-  $x$ a lo largo de la barra, de modo que la temperatura es uniforme en cada sección y los
-  laterales se consideran aislados. Si la barra fuera ancha o perdiera calor por los laterales,
-  la temperatura variaría también en la sección transversal y el modelo dejaría de ser válido.
-
-  \item \textbf{Conductividad independiente de la temperatura:} $k$ puede variar con la posición,
-  pero no con la temperatura, lo que hace el problema lineal. En materiales reales sometidos a
-  grandes variaciones de temperatura, la conductividad cambia y esta hipótesis pierde precisión.
-
-  \item \textbf{Fuente de calor conocida e independiente de la temperatura:} la fuente $q(x)$ es
-  un dato del problema. Si dependiera de la temperatura, como ocurre en un conductor eléctrico
-  cuya resistencia varía con $T$, el problema pasaría a ser no lineal.
-
-  \item \textbf{Coeficiente de convección constante:} se supone un valor fijo de $h_c$, aunque en
-  la realidad depende del movimiento del aire: es pequeño con aire en calma y aumenta con el
-  viento o con ventilación forzada.
-
-  \item \textbf{Radiación despreciable:} en el extremo $x = L$ solo se considera el intercambio de
-  calor por convección. A temperaturas elevadas la radiación, que crece con $T^4$, deja de ser
-  despreciable. En el vacío, como en aplicaciones espaciales, no hay convección y la radiación es
-  el único mecanismo de evacuación de calor, por lo que la condición de Robin con aire no sería
-  aplicable.
-
-  \item \textbf{Contacto térmico perfecto entre materiales:} cuando la barra está formada por
-  materiales distintos, se supone que en la unión no existe resistencia térmica de contacto y
-  que la temperatura y el flujo son continuos. En una unión real esta resistencia produce un
-  pequeño salto de temperatura que el modelo no recoge.
-\end{itemize}
-
-\section{Discretización y condiciones de contorno}
-% Malla y numeración de nodos
-% Nodo interior: balance de flujos en la celda
-% k en las interfaces (media armónica) y justificación
-% Frontera x=0 (Dirichlet) y x=L (Robin, media celda)
-% Error de truncamiento y orden esperado
-% Estructura tridiagonal de A U = b
-
-\section{Implementación y método de resolución}
-\section{Verificación y diseño de los experimentos}
-\section{Resultados y discusión}
-\section{Conclusiones, limitaciones y mejoras}
-\section{Declaración de uso de IA}
-\section*{Referencias}
 \end{document}
