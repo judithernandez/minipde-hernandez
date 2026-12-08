@@ -9,7 +9,7 @@ import numpy as np
 
 from minipde.mesh import uniform_grid
 from minipde.models.diffusion_stationary import assemble_diffusion_1d
-from minipde.verification import l2_error, max_error, observed_order
+from minipde.verification import l2_error, max_error, observed_order, relative_residual
 
 # --- Caso manufacturado (deducido a mano) ---
 L = 1.0
@@ -32,7 +32,7 @@ def q_func(x):
 
 # --- Estudio de convergencia ---
 sizes = (21, 41, 81, 161)
-hs, max_errors, l2_errors = [], [], []
+hs, max_errors, l2_errors, residuals = [], [], [], []
 for N in sizes:
     # malla → k y q en los nodos → ensamblar → resolver
     x = uniform_grid(0, L, N)
@@ -45,10 +45,11 @@ for N in sizes:
     hs.append(h)
     max_errors.append(max_error(U, u_exact(x)))
     l2_errors.append(l2_error(U, u_exact(x), h))
+    residuals.append(relative_residual(A, U, b))
 
 p_max = observed_order(hs, max_errors)
 p_l2 = observed_order(hs, l2_errors)
-print("N, h, E_inf, E_L2, p_max, p_l2")
+print("N, h, E_inf, E_L2, p_max, p_l2, residual")
 for i, N in enumerate(sizes):
     print(
         N,
@@ -57,4 +58,5 @@ for i, N in enumerate(sizes):
         l2_errors[i],
         "-" if i == 0 else p_max[i - 1],
         "-" if i == 0 else p_l2[i - 1],
+        residuals[i],
     )
