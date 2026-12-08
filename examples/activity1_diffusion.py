@@ -191,6 +191,9 @@ def print_physical_case(floor):
         f"  F_L - F0:              {floor['F_L'] - floor['F0']:.4f} W/m²"
         f"  (calor del cable: {FLOOR_Q_AREA} W/m²)"
     )
+    print(f"  u(L) (superficie del suelo): {floor['U'][-1]:.2f} K")
+    print(f"  a la cabina:   {100 * floor['F_L'] / FLOOR_Q_AREA:.1f} %")
+    print(f"  al regolito:   {100 * -floor['F0'] / FLOOR_Q_AREA:.1f} %")
 
 
 # --- Visualización ---
