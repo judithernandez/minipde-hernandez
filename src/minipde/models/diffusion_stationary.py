@@ -111,6 +111,62 @@ def assemble_diffusion_1d(x, k, q, u0, h_c, u_inf):
     return A, b
 
 
+def _boundary_fluxes(h, k, q, u, h_c, u_inf):
+    """Flujos de calor en los extremos x = 0 y x = L (sin validar entradas).
+
+    Uso interno: las funciones públicas validan antes de llamarla.
+    Ver boundary_fluxes para el significado y el convenio de signos.
+    """
+    # x = L: el flujo lo fija la condición de Robin
+    F_L = h_c * (u[-1] - u_inf)
+
+    # x = 0: flujo en la interfaz h/2, trasladado a x = 0 con la media celda
+    k_half = harmonic_mean(k[0], k[1])
+    F0 = -k_half * (u[1] - u[0]) / h - q[0] * h / 2
+
+    return F_L, F0
+
+
+def boundary_fluxes(x, k, q, u, h_c, u_inf):
+    """Calcula los flujos de calor en los dos extremos del dominio.
+
+    Convenio de signos: un flujo positivo es calor que avanza en el sentido
+    de +x. Así, F_L > 0 es calor que sale por x = L hacia el fluido (Robin)
+    y F0 < 0 es calor que sale por x = 0 (Dirichlet). En el estacionario,
+    F_L - F0 es el calor total generado por la fuente q.
+
+    En x = L el flujo lo da la condición de Robin. En x = 0 se calcula con
+    la ley de Fourier en la primera interfaz (x = h/2) y se traslada a x = 0
+    con el balance de la media celda: F0 = F_{1/2} - q_0·h/2.
+
+    Args:
+        x (array_like): nodos de la malla uniforme [m].
+        k (array_like): conductividad térmica en cada nodo [W/(m·K)].
+        q (array_like): fuente de calor en cada nodo [W/m³].
+        u (array_like): solución numérica en cada nodo [K].
+        h_c (float): coeficiente de convección en x = L [W/(m²·K)].
+        u_inf (float): temperatura del fluido en x = L [K].
+
+    Returns:
+        tuple[float, float]: (F_L, F0), flujos en x = L y en x = 0 [W/m²].
+
+    Raises:
+        ValueError: si la malla, k, q o los datos de Robin no son válidos.
+    """
+    # validar malla y sacar h
+    x, h = check_uniform_grid_1d(x, min_nodes=3)
+
+    # validar robin
+    h_c, u_inf = check_robin(h_c, u_inf)
+
+    # u; k y q con validación
+    n = x.size
+    u = np.asarray(u, float)
+    k, q = _check_k_and_q(n, k, q)
+
+    return _boundary_fluxes(h, k, q, u, h_c, u_inf)
+
+
 def global_balance_defect(
     x: ArrayLike, k: ArrayLike, q: ArrayLike, u: ArrayLike, h_c: float, u_inf: float
 ):
@@ -134,14 +190,13 @@ def global_balance_defect(
     # validar robin
     h_c, u_inf = check_robin(h_c, u_inf)
 
-    # n, u ;  k ,q con validación
+    # u; k y q con validación
     n = x.size
     u = np.asarray(u, float)
     k, q = _check_k_and_q(n, k, q)
 
-    # calculo defecto balance
-    F_L = h_c * (u[-1] - u_inf)
-    k_half = harmonic_mean(k[1], k[0])
-    F0 = -k_half * (u[1] - u[0]) / h - q[0] * h / 2
+    # flujos en los extremos y calor generado (celdas de h/2 en los extremos)
+    F_L, F0 = _boundary_fluxes(h, k, q, u, h_c, u_inf)
     Q_generated = h * q.sum() - h / 2 * q[0] - h / 2 * q[-1]
+
     return abs(F_L - F0 - Q_generated)
