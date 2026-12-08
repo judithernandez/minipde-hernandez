@@ -66,11 +66,6 @@ FLOOR_H = 0.001  # paso de malla deseado [m]
 FLOOR_N = round(FLOOR_L / FLOOR_H) + 1  # nodos de la malla (1006)
 
 
-def k_floor(x):
-    """Conductividad por tramos: regolito y suelo de aluminio [W/(m·K)]."""
-    return np.where(x < FLOOR_T_REG, FLOOR_K_REG, FLOOR_K_AL)
-
-
 def q_floor(x):
     """Fuente por tramos: pérdidas del cable repartidas en el aluminio [W/m³].
 
@@ -84,6 +79,16 @@ def q_floor(x):
         0.0,  # regolito
         np.where(x > FLOOR_T_REG + h / 2, FLOOR_Q_VOL, FLOOR_Q_VOL / 2),  # aluminio / interfaz
     )
+
+
+def k_floor(x):
+    """Conductividad por tramos: regolito y suelo de aluminio [W/(m·K)].
+
+    El nodo que cae en la interfaz se asigna al aluminio, con el mismo margen
+    de h/2 que q_floor, para que k y q traten igual ese nodo.
+    """
+    h = x[1] - x[0]
+    return np.where(x < FLOOR_T_REG - h / 2, FLOOR_K_REG, FLOOR_K_AL)
 
 
 # --- Resolución ---
@@ -138,18 +143,19 @@ def convergence_study(sizes):
 
 def print_convergence_table(results):
     """Imprime la tabla N, h, errores, órdenes, residuo, balance y Thomas."""
-    print("N, h, E_inf, E_L2, p_max, p_l2, residual, balance defect, thomas difference")
+    print(
+        f"{'N':>5s} {'h':>10s} {'E_inf':>10s} {'E_L2':>10s} {'p_inf':>8s} {'p_L2':>8s} "
+        f"{'residuo':>10s} {'balance':>10s} {'dif.Thomas':>10s}"
+    )
     for i, N in enumerate(results["sizes"]):
+        p_max = "-" if i == 0 else f"{results['p_max'][i - 1]:.4f}"
+        p_l2 = "-" if i == 0 else f"{results['p_l2'][i - 1]:.4f}"
         print(
-            N,
-            results["hs"][i],
-            results["max_errors"][i],
-            results["l2_errors"][i],
-            "-" if i == 0 else results["p_max"][i - 1],
-            "-" if i == 0 else results["p_l2"][i - 1],
-            results["residuals"][i],
-            results["defects"][i],
-            results["thomas_diffs"][i],
+            f"{N:5d} {results['hs'][i]:10.5f} "
+            f"{results['max_errors'][i]:10.3e} {results['l2_errors'][i]:10.3e} "
+            f"{p_max:>8s} {p_l2:>8s} "
+            f"{results['residuals'][i]:10.1e} {results['defects'][i]:10.1e} "
+            f"{results['thomas_diffs'][i]:10.1e}"
         )
 
 
@@ -171,6 +177,20 @@ def physical_case(n):
         "F_L": F_boundaries[0],
         "F0": F_boundaries[1],
     }
+
+
+def print_physical_case(floor):
+    """Imprime los resultados del caso físico: verificación y reparto del calor."""
+    print("\nCaso físico: suelo de un hábitat lunar")
+    print(f"  nodos: {FLOOR_N}, h = {FLOOR_H * 1000:.1f} mm")
+    print(f"  residuo relativo:      {floor['residual']:.3e}")
+    print(f"  defecto de balance:    {floor['defect']:.3e} W/m²")
+    print(f"  F_L (hacia la cabina): {floor['F_L']:.4f} W/m²")
+    print(f"  F0  (en x = 0):        {floor['F0']:.4f} W/m²")
+    print(
+        f"  F_L - F0:              {floor['F_L'] - floor['F0']:.4f} W/m²"
+        f"  (calor del cable: {FLOOR_Q_AREA} W/m²)"
+    )
 
 
 # --- Visualización ---
@@ -207,7 +227,27 @@ def plot_manufactured_solution(results):
 
 def plot_physical_case(x, U):
     """Figura del perfil de temperatura en el suelo del hábitat."""
-    # TODO
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
+    ax1.plot(x, U)
+    ax1.axvspan(FLOOR_T_REG, FLOOR_L, alpha=0.2, label="aluminio")
+    ax1.set_xlabel(r"$x$ (m)")
+    ax1.set_ylabel(r"$u$ (K)")
+    ax1.set_title("(a) dominio completo")
+    ax1.legend()
+    ax2.plot(x, U, "o-")
+    ax2.set_xlim(FLOOR_L - 0.02, FLOOR_L)
+    ventana = x >= FLOOR_L - 0.02  # True para los nodos que caen en el zoom
+    ax2.set_ylim(U[ventana].min() - 0.05, U[ventana].max() + 0.05)
+    ax2.axvspan(FLOOR_T_REG, FLOOR_L, alpha=0.2, label="aluminio")
+    ax2.set_xticks([FLOOR_L - 0.02, FLOOR_L - 0.01, FLOOR_T_REG, FLOOR_L])
+    ax2.set_xticklabels([f"{v:.3f}" for v in ax2.get_xticks()])
+    ax2.set_xlabel(r"$x$ (m)")
+    ax2.set_ylabel(r"$u$ (K)")
+    ax2.set_title("(b) detalle de la interfaz")
+    ax2.legend()
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "caso_fisico_suelo.pdf")
+    plt.close(fig)
 
 
 def main():
@@ -221,15 +261,8 @@ def main():
 
     # 2. caso físico: resolver, residuo, balance, reparto de calor y figura
     floor = physical_case(FLOOR_N)
-    print("\nCaso físico: suelo de un hábitat lunar")
-    print(f"  nodos: {FLOOR_N}, h = {FLOOR_H * 1000:.1f} mm")
-    print(f"  residuo relativo:      {floor['residual']:.3e}")
-    print(f"  defecto de balance:    {floor['defect']:.3e} W/m²")
-    print(f"  F_L (hacia la cabina): {floor['F_L']:.4f} W/m²")
-    print(f"  F0  (en x = 0):        {floor['F0']:.4f} W/m²")
-    print(
-        f"  F_L - F0:              {floor['F_L'] - floor['F0']:.4f} W/m²  (calor del cable: {FLOOR_Q_AREA} W/m²)"
-    )
+    print_physical_case(floor)
+    plot_physical_case(floor["x"], floor["U"])
 
 
 if __name__ == "__main__":
