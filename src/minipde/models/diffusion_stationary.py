@@ -7,6 +7,7 @@ Discretización conservativa con flujos en los puntos medios.
 import numpy as np
 from numpy.typing import ArrayLike
 
+from minipde.boundary_conditions import check_dirichlet, check_robin
 from minipde.mesh import check_uniform_grid_1d
 
 
@@ -80,7 +81,9 @@ def assemble_diffusion_1d(x, k, q, u0, h_c, u_inf):
     n = x.size
     k, q = _check_k_and_q(n, k, q)
 
-    # TODO: validar h_c, u0 y u_inf
+    # validar u0, h_c y u_inf
+    u0 = check_dirichlet(u0)
+    h_c, u_inf = check_robin(h_c, u_inf)
 
     # k_half: conductividad en las interfaces (media armónica)
     k_half = harmonic_mean(k[:-1], k[1:])
@@ -127,6 +130,9 @@ def global_balance_defect(
     """
     # validar malla y sacar h
     x, h = check_uniform_grid_1d(x, min_nodes=3)
+
+    # validar robin
+    h_c, u_inf = check_robin(h_c, u_inf)
 
     # n, u ;  k ,q con validación
     n = x.size
